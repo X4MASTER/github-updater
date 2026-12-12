@@ -171,6 +171,16 @@ static void present() {
     );
 }
 
+// "v1.2.0-build.7" or "v1.2.0+build7" becomes "v1.2.0"
+static std::string versionPart(std::string tag) {
+    auto build = tag.find("build");
+    if (build != std::string::npos) tag.erase(build);
+    while (!tag.empty() && std::string("-+._ ").find(tag.back()) != std::string::npos) {
+        tag.pop_back();
+    }
+    return tag;
+}
+
 static void handle(std::string const& id, bool beta, web::WebResponse& res) {
     if (!res.ok()) {
         if (s_manual) notify("Could not check " + id);
@@ -193,7 +203,7 @@ static void handle(std::string const& id, bool beta, web::WebResponse& res) {
     }
 
     auto tag = json["tag_name"].asString().unwrapOr("");
-    auto latest = VersionInfo::parse(tag);
+    auto latest = VersionInfo::parse(versionPart(tag));
     if (!latest) return log::warn("Bad tag '{}' for {}", tag, id);
     auto version = latest.unwrap();
     auto mod = Loader::get()->getInstalledMod(id);
@@ -201,7 +211,15 @@ static void handle(std::string const& id, bool beta, web::WebResponse& res) {
     if (Mod::get()->getSavedValue<std::string>("skip-" + id) == tag) return;
 
     auto notes = json["body"].asString().unwrapOr("");
-    if (notes.size() > 300) notes = notes.substr(0, notes.find_last_of(" \n", 300)) + "...";
+    if (notes.size() > 300) {
+        auto cut = notes.find_last_of(" \n", 300);
+        if (cut == std::string::npos) {
+            cut = 300;
+            // Don't split a multi-byte character
+            while (cut > 0 && (notes[cut] & 0xC0) == 0x80) --cut;
+        }
+        notes = notes.substr(0, cut) + "...";
+    }
 
     for (auto& asset : json["assets"]) {
         if (asset["name"].asString().unwrapOr("") != id + ".geode") continue;
@@ -277,11 +295,12 @@ static void checkOne(std::string const& id) {
     check(id, list[id]);
 }
 
+// A round GD button, using the game's own icons
 template <class F>
-static void addButton(CCMenu* menu, char const* label, F action) {
-    auto sprite = ButtonSprite::create(label, "goldFont.fnt", "GJ_button_01.png", .8f);
+static void addButton(CCMenu* menu, char const* frame, F action) {
+    auto sprite = CCSprite::createWithSpriteFrameName(frame);
     if (!sprite) return;
-    sprite->setScale(.6f);
+    sprite->setScale(32.f / sprite->getContentSize().width);
     auto button = CCMenuItemExt::createSpriteExtra(sprite, [action](auto) { action(); });
     menu->addChild(button);
 }
@@ -297,23 +316,23 @@ $on_mod(Loaded) {
         menu->setID(menuID);
 
         if (targets().contains(id)) {
-            addButton(menu, "Check now", [id] { checkOne(id); });
+            addButton(menu, "GJ_updateBtn_001.png", [id] { checkOne(id); });
         }
         if (s_updates.contains(id)) {
-            addButton(menu, "Update", [id] { install(id); });
-            addButton(menu, "Skip", [id] { if (s_updates.contains(id)) skip(id); });
+            addButton(menu, "GJ_downloadBtn_001.png", [id] { install(id); });
+            addButton(menu, "GJ_deleteBtn_001.png", [id] { if (s_updates.contains(id)) skip(id); });
         }
         if (Mod::get()->getSavedValue<bool>("backup-" + id)) {
-            addButton(menu, "Rollback", [id] { rollback(id); });
+            addButton(menu, "GJ_undoBtn_001.png", [id] { rollback(id); });
         }
 
-        // Sits on the bottom edge, away from the close button
+        // A column on the right edge, mirroring the close button's corner
         auto size = popup->m_mainLayer->getContentSize();
         menu->ignoreAnchorPointForPosition(false);
-        menu->setAnchorPoint({ .5f, .5f });
-        menu->setContentSize({ 360.f, 24.f });
-        menu->setPosition({ size.width / 2, 0.f });
-        menu->setLayout(RowLayout::create()->setGap(8.f));
+        menu->setAnchorPoint({ .5f, 0.f });
+        menu->setContentSize({ 36.f, 160.f });
+        menu->setPosition({ size.width, 0.f });
+        menu->setLayout(ColumnLayout::create()->setGap(6.f)->setAxisAlignment(AxisAlignment::Start));
         menu->updateLayout();
         popup->m_mainLayer->addChild(menu, 100);
     }).leak();

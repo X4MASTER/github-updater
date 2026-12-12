@@ -1,5 +1,10 @@
 # Changelog
 
+## v1.3.2
+- Round GD-style buttons
+- Release tags containing "build" now work
+- Long release notes are always shortened
+
 ## v1.3.1
 - Check now on every tracked mod
 - Buttons no longer cover the close button
