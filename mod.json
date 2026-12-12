@@ -6,7 +6,7 @@
     },
     "id": "x4master.github-updater",
     "name": "GitHub Updater",
-    "version": "v1.1.5",
+    "version": "v1.1.7",
     "developer": "X4MASTER",
     "description": "Updates my mods from GitHub releases.",
     "settings": {

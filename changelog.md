@@ -1,5 +1,12 @@
 # Changelog
 
+## v1.1.7
+- Update button on the mod page in Geode
+
+## v1.1.6
+- Loading spinner while downloading
+- Restart button after updating
+
 ## v1.1.5
 - Cleaner settings
 - Creator name is now X4MASTER

@@ -3,9 +3,14 @@
 #include <Geode/utils/web.hpp>
 #include <Geode/utils/async.hpp>
 #include <Geode/ui/Popup.hpp>
+#include <Geode/ui/GeodeUI.hpp>
+#include <map>
 #include <sstream>
 
 using namespace geode::prelude;
+
+// Updates found this session: mod id -> download link
+static std::map<std::string, std::string> s_updates;
 
 static web::WebRequest request() {
     web::WebRequest req;
@@ -18,8 +23,15 @@ static void notify(std::string const& text) {
 }
 
 static void install(std::string id, std::string url) {
-    notify("Downloading " + id + "...");
-    async::spawn(request().get(url), [id](web::WebResponse res) {
+    // Spinner stays on screen until the download finishes
+    Ref<Notification> spinner = Notification::create(
+        "Downloading " + id + "...", NotificationIcon::Loading, 0.f
+    );
+    spinner->show();
+
+    async::spawn(request().get(url), [id, spinner](web::WebResponse res) {
+        spinner->hide();
+
         auto mod = Loader::get()->getInstalledMod(id);
         if (!mod || !res.ok()) return notify("Download failed: " + id);
 
@@ -27,7 +39,16 @@ static void install(std::string id, std::string url) {
         auto saved = res.into(mod->getPackagePath());
         if (!saved) return notify("Could not save " + id);
 
-        notify(id + " updated. Restart GD!");
+        s_updates.erase(id);
+
+        createQuickPopup(
+            "Update installed",
+            id + " was updated. Restart to use it.",
+            "Later", "Restart",
+            [](auto, bool yes) {
+                if (yes) utils::game::restart();
+            }
+        );
     });
 }
 
@@ -53,6 +74,8 @@ static void check(std::string id, std::string repo) {
             if (asset["name"].asString().unwrapOr("") != id + ".geode") continue;
             auto url = asset["browser_download_url"].asString().unwrapOr("");
 
+            s_updates[id] = url;
+
             createQuickPopup(
                 "Update available",
                 id + " " + tag + " is out. Install it?",
@@ -65,6 +88,37 @@ static void check(std::string id, std::string repo) {
         }
         log::warn("No {}.geode in the latest release", id);
     });
+}
+
+// Adds an Update button to the mod's page in Geode
+$on_mod(Loaded) {
+    ModPopupUIEvent().listen([](FLAlertLayer* popup, std::string_view modID, std::optional<Mod*>) {
+        std::string id(modID);
+        auto found = s_updates.find(id);
+        if (found == s_updates.end() || !popup || !popup->m_mainLayer) return;
+
+        // Geode posts this event several times, so only add the button once
+        auto menuID = "update-menu"_spr;
+        if (popup->m_mainLayer->getChildByID(menuID)) return;
+
+        auto sprite = ButtonSprite::create("Update", "goldFont.fnt", "GJ_button_01.png", .8f);
+        if (!sprite) return;
+        sprite->setScale(.7f);
+
+        auto url = found->second;
+        auto button = CCMenuItemExt::createSpriteExtra(sprite, [id, url](auto sender) {
+            sender->setEnabled(false);
+            sender->setVisible(false);
+            install(id, url);
+        });
+
+        auto menu = CCMenu::create();
+        menu->setID(menuID);
+        auto size = popup->m_mainLayer->getContentSize();
+        menu->setPosition({ size.width / 2, size.height });
+        menu->addChild(button);
+        popup->m_mainLayer->addChild(menu, 100);
+    }).leak();
 }
 
 class $modify(MenuLayer) {

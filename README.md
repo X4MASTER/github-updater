@@ -18,4 +18,4 @@ Turn Level Replays updates on or off in settings. Add other mods as `mod.id=user
 ## Releasing a new version of this updater
 1. Raise `version` in `mod.json`
 2. Commit and push
-3. Push a matching tag: `git tag v1.1.6 && git push origin v1.1.6`
+3. Push a matching tag: `git tag v1.1.8 && git push origin v1.1.8`
