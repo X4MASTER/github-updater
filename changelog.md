@@ -1,5 +1,9 @@
 # Changelog
 
+## v1.1.8
+- Fixed build error
+- One build per release
+
 ## v1.1.7
 - Update button on the mod page in Geode
 

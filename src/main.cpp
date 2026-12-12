@@ -46,7 +46,7 @@ static void install(std::string id, std::string url) {
             id + " was updated. Restart to use it.",
             "Later", "Restart",
             [](auto, bool yes) {
-                if (yes) utils::game::restart();
+                if (yes) utils::game::restart(true);
             }
         );
     });
