@@ -1,5 +1,14 @@
 # Changelog
 
+## v1.3.0
+- Release notes, Update all and download progress
+- Skip version, Rollback and Check now
+- Beta updates and installing missing mods
+
+## v1.2.1
+- No more double downloads
+- Broken downloads are rejected before saving
+
 ## v1.2.0
 - Checks for updates every 5 minutes (configurable)
 - New icon, description, tags and GitHub links

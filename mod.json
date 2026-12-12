@@ -6,7 +6,7 @@
     },
     "id": "x4master.github-updater",
     "name": "GitHub Updater",
-    "version": "v1.2.0",
+    "version": "v1.3.0",
     "developer": "X4MASTER",
     "description": "Keeps your mods up to date straight from GitHub releases.",
     "settings": {
@@ -29,6 +29,18 @@
             "default": 5,
             "min": 1,
             "max": 60
+        },
+        "beta": {
+            "type": "bool",
+            "name": "Beta updates",
+            "description": "Also offer GitHub pre-releases",
+            "default": false
+        },
+        "install-missing": {
+            "type": "bool",
+            "name": "Install missing mods",
+            "description": "Offer mods on your list that are not installed",
+            "default": true
         }
     },
     "tags": [

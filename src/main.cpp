@@ -3,19 +3,35 @@
 #include <Geode/modify/CCScheduler.hpp>
 #include <Geode/utils/web.hpp>
 #include <Geode/utils/async.hpp>
+#include <Geode/utils/file.hpp>
+#include <Geode/loader/Dirs.hpp>
 #include <Geode/ui/Popup.hpp>
 #include <Geode/ui/GeodeUI.hpp>
+#include <algorithm>
+#include <atomic>
+#include <deque>
 #include <map>
 #include <set>
 #include <sstream>
 
 using namespace geode::prelude;
 
-// Updates found this session: mod id -> download link
-static std::map<std::string, std::string> s_updates;
+struct Update { std::string url, tag, notes; };
 
-static std::set<std::string> s_prompted;  // versions already asked about
-static std::set<std::string> s_installed; // waiting for a restart
+static std::map<std::string, Update> s_updates;
+static std::set<std::string> s_prompted, s_installed;
+static std::deque<std::string> s_queue;
+static Ref<Notification> s_spinner;
+static std::atomic<int> s_percent = 0;
+static std::string s_current;
+static int s_pending = 0, s_shown = -1;
+static bool s_manual = false, s_needRestart = false;
+static bool s_started = false;
+static float s_elapsed = 0.f;
+
+static void notify(std::string const& text) {
+    Notification::create(text, NotificationIcon::Info)->show();
+}
 
 static web::WebRequest request() {
     web::WebRequest req;
@@ -23,115 +39,195 @@ static web::WebRequest request() {
     return req;
 }
 
-static void notify(std::string const& text) {
-    Notification::create(text, NotificationIcon::Info)->show();
+template <class T>
+static float fraction(T value) {
+    if constexpr (requires { value.value_or(0.f); }) return value.value_or(0.f);
+    else return value;
 }
 
-static void install(std::string id, std::string url) {
-    // Spinner stays on screen until the download finishes
-    Ref<Notification> spinner = Notification::create(
-        "Downloading " + id + "...", NotificationIcon::Loading, 0.f
-    );
-    spinner->show();
+static auto backupPath(std::string const& id) {
+    return Mod::get()->getSaveDir() / (id + ".bak");
+}
 
-    async::spawn(request().get(url), [id, spinner](web::WebResponse res) {
-        spinner->hide();
+static void downloadNext();
 
-        auto mod = Loader::get()->getInstalledMod(id);
-        if (!mod || !res.ok()) return notify("Download failed: " + id);
+static bool save(std::string const& id, std::string const& tag, web::WebResponse& res) {
+    auto const& data = res.data();
+    if (!res.ok() || data.size() < 4 || data[0] != 'P' || data[1] != 'K') return false;
 
-        // Replaces the old .geode file; Geode loads it on next launch
-        auto saved = res.into(mod->getPackagePath());
-        if (!saved) return notify("Could not save " + id);
+    auto mod = Loader::get()->getInstalledMod(id);
+    if (!mod) return static_cast<bool>(res.into(dirs::getModsDir() / (id + ".geode")));
 
-        s_updates.erase(id);
-        s_installed.insert(id);
+    // Keep the old file for rollback, and never update without it
+    auto old = file::readBinary(mod->getPackagePath());
+    if (!old || !file::writeBinary(backupPath(id), old.unwrap())) return false;
+    if (!res.into(mod->getPackagePath())) return false;
 
-        createQuickPopup(
-            "Update installed",
-            id + " was updated. Restart to use it.",
-            "Later", "Restart",
-            [](auto, bool yes) {
-                if (yes) utils::game::restart(true);
-            }
-        );
+    Mod::get()->setSavedValue<bool>("backup-" + id, true);
+    Mod::get()->setSavedValue<std::string>("from-" + id, tag);
+    return true;
+}
+
+static void downloadNext() {
+    if (!s_current.empty()) return;
+
+    if (s_queue.empty()) {
+        if (!s_needRestart) return;
+        s_needRestart = false;
+        createQuickPopup("Done", "Restart to use your updates.", "Later", "Restart",
+            [](auto, bool yes) { if (yes) utils::game::restart(true); });
+        return;
+    }
+
+    s_current = s_queue.front();
+    s_queue.pop_front();
+    auto id = s_current;
+    auto update = s_updates[id];
+
+    s_percent = 0;
+    s_shown = -1;
+    s_spinner = Notification::create("Downloading " + id, NotificationIcon::Loading, 0.f);
+    s_spinner->show();
+
+    auto req = request();
+    req.onProgress([](web::WebProgress const& p) {
+        // Runs off the main thread, so only store the number
+        s_percent = static_cast<int>(fraction(p.downloadProgress()));
     });
+
+    async::spawn(req.get(update.url), [id, tag = update.tag](web::WebResponse res) {
+        s_spinner->hide();
+        s_spinner = nullptr;
+        s_current.clear();
+
+        if (save(id, tag, res)) {
+            s_installed.insert(id);
+            s_updates.erase(id);
+            s_needRestart = true;
+        } else {
+            notify("Update failed: " + id);
+        }
+        downloadNext();
+    });
+}
+
+static void install(std::string const& id) {
+    if (!s_updates.contains(id) || s_current == id) return;
+    if (std::find(s_queue.begin(), s_queue.end(), id) != s_queue.end()) return;
+    s_queue.push_back(id);
+    downloadNext();
+}
+
+static void skip(std::string const& id) {
+    Mod::get()->setSavedValue<std::string>("skip-" + id, s_updates[id].tag);
+    s_updates.erase(id);
+    notify("Skipped this version");
+}
+
+static void rollback(std::string const& id) {
+    auto mod = Loader::get()->getInstalledMod(id);
+    auto old = file::readBinary(backupPath(id));
+    if (!mod || !old || !file::writeBinary(mod->getPackagePath(), old.unwrap())) {
+        return notify("Rollback failed");
+    }
+    // Don't offer the version you just rolled back from
+    auto from = Mod::get()->getSavedValue<std::string>("from-" + id);
+    Mod::get()->setSavedValue<std::string>("skip-" + id, from);
+    Mod::get()->setSavedValue<bool>("backup-" + id, false);
+    s_installed.insert(id);
+    notify("Old version restored. Restart GD.");
+}
+
+// Shows one popup for everything the last check found
+static void present() {
+    if (PlayLayer::get()) return;
+
+    std::vector<std::string> fresh;
+    for (auto const& [id, update] : s_updates) {
+        if (s_prompted.insert(id + update.tag).second) fresh.push_back(id);
+    }
+
+    if (fresh.empty()) {
+        if (s_manual && s_updates.empty()) notify("No new updates found");
+        return;
+    }
+
+    std::string text;
+    if (fresh.size() == 1) {
+        auto const& update = s_updates[fresh[0]];
+        text = fresh[0] + " " + update.tag + "\n" + update.notes;
+    } else {
+        for (auto const& id : fresh) text += id + " " + s_updates[id].tag + "\n";
+    }
+
+    createQuickPopup(
+        "Update available", text,
+        "Later", fresh.size() == 1 ? "Update" : "Update all",
+        [fresh](auto, bool yes) {
+            if (yes) for (auto const& id : fresh) install(id);
+        }
+    );
+}
+
+static void handle(std::string const& id, bool beta, web::WebResponse& res) {
+    if (!res.ok()) return log::warn("Check failed for {}", id);
+    auto parsed = res.json();
+    if (!parsed) return;
+    auto json = parsed.unwrap();
+
+    // The beta list is newest first and includes pre-releases
+    if (beta) {
+        bool found = false;
+        for (auto& release : json) {
+            auto first = release;
+            json = first;
+            found = true;
+            break;
+        }
+        if (!found) return;
+    }
+
+    auto tag = json["tag_name"].asString().unwrapOr("");
+    auto latest = VersionInfo::parse(tag);
+    if (!latest) return log::warn("Bad tag '{}' for {}", tag, id);
+    auto version = latest.unwrap();
+    auto mod = Loader::get()->getInstalledMod(id);
+    if (mod && !(version > mod->getVersion())) return;
+    if (Mod::get()->getSavedValue<std::string>("skip-" + id) == tag) return;
+
+    auto notes = json["body"].asString().unwrapOr("");
+    if (notes.size() > 300) notes = notes.substr(0, notes.find_last_of(" \n", 300)) + "...";
+
+    for (auto& asset : json["assets"]) {
+        if (asset["name"].asString().unwrapOr("") != id + ".geode") continue;
+        auto url = asset["browser_download_url"].asString().unwrapOr("");
+        s_updates[id] = { url, tag, notes };
+        return;
+    }
 }
 
 static void check(std::string id, std::string repo) {
-    if (s_installed.contains(id) || !Loader::get()->getInstalledMod(id)) return;
+    if (s_installed.contains(id)) return;
+    bool installed = Loader::get()->getInstalledMod(id) != nullptr;
+    if (!installed && !Mod::get()->getSettingValue<bool>("install-missing")) return;
 
-    auto api = "https://api.github.com/repos/" + repo + "/releases/latest";
-    async::spawn(request().get(api), [id](web::WebResponse res) {
-        auto mod = Loader::get()->getInstalledMod(id);
-        if (!mod || !res.ok()) return log::warn("Check failed for {}", id);
+    bool beta = Mod::get()->getSettingValue<bool>("beta");
+    auto api = "https://api.github.com/repos/" + repo +
+        (beta ? "/releases?per_page=1" : "/releases/latest");
 
-        auto parsed = res.json();
-        if (!parsed) return;
-        auto json = parsed.unwrap();
-
-        auto tag = json["tag_name"].asString().unwrapOr("");
-        auto latest = VersionInfo::parse(tag);
-        if (!latest) return log::warn("Bad tag '{}' for {}", tag, id);
-        auto version = latest.unwrap();
-        if (!(version > mod->getVersion())) return;
-
-        for (auto& asset : json["assets"]) {
-            if (asset["name"].asString().unwrapOr("") != id + ".geode") continue;
-            auto url = asset["browser_download_url"].asString().unwrapOr("");
-
-            s_updates[id] = url;
-
-            // Never interrupt a level, and only ask once per version
-            if (PlayLayer::get() || !s_prompted.insert(id + tag).second) return;
-
-            createQuickPopup(
-                "Update available",
-                id + " " + tag + " is out. Install it?",
-                "Later", "Update",
-                [id, url](auto, bool yes) {
-                    if (yes) install(id, url);
-                }
-            );
-            return;
-        }
-        log::warn("No {}.geode in the latest release", id);
+    ++s_pending;
+    async::spawn(request().get(api), [id, beta](web::WebResponse res) {
+        handle(id, beta, res);
+        if (--s_pending == 0) present();
     });
 }
 
-// Adds an Update button to the mod's page in Geode
-$on_mod(Loaded) {
-    ModPopupUIEvent().listen([](FLAlertLayer* popup, std::string_view modID, std::optional<Mod*>) {
-        std::string id(modID);
-        auto found = s_updates.find(id);
-        if (found == s_updates.end() || !popup || !popup->m_mainLayer) return;
+static void checkAll(bool manual = false) {
+    if (s_pending > 0 || !s_current.empty() || !s_queue.empty()) return;
+    s_manual = manual;
+    if (manual) s_prompted.clear();
+    s_updates.clear();
 
-        // Geode posts this event several times, so only add the button once
-        auto menuID = "update-menu"_spr;
-        if (popup->m_mainLayer->getChildByID(menuID)) return;
-
-        auto sprite = ButtonSprite::create("Update", "goldFont.fnt", "GJ_button_01.png", .8f);
-        if (!sprite) return;
-        sprite->setScale(.7f);
-
-        auto url = found->second;
-        auto button = CCMenuItemExt::createSpriteExtra(sprite, [id, url](auto sender) {
-            sender->setEnabled(false);
-            sender->setVisible(false);
-            install(id, url);
-        });
-
-        auto menu = CCMenu::create();
-        menu->setID(menuID);
-        auto size = popup->m_mainLayer->getContentSize();
-        menu->setPosition({ size.width / 2, size.height });
-        menu->addChild(button);
-        popup->m_mainLayer->addChild(menu, 100);
-    }).leak();
-}
-
-static void checkAll() {
-    // The updater checks itself; the repo name is filled in at build time
     std::string self = SELF_REPO;
     if (!self.empty()) check(Mod::get()->getID(), self);
 
@@ -139,25 +235,54 @@ static void checkAll() {
         check("x4master.level-replays", "X4MASTER/Geode-texture-fix");
     }
 
-    // Format: mod.id=user/repo, other.id=user/repo2
     std::stringstream list(Mod::get()->getSettingValue<std::string>("extra-mods"));
     std::string entry;
     while (std::getline(list, entry, ',')) {
         std::erase(entry, ' ');
         auto eq = entry.find('=');
-        if (eq != std::string::npos) {
-            check(entry.substr(0, eq), entry.substr(eq + 1));
-        }
+        if (eq != std::string::npos) check(entry.substr(0, eq), entry.substr(eq + 1));
     }
 }
 
-static bool s_started = false;
-static float s_elapsed = 0.f;
+template <class F>
+static void addButton(CCMenu* menu, char const* label, float x, F action) {
+    auto sprite = ButtonSprite::create(label, "goldFont.fnt", "GJ_button_01.png", .8f);
+    if (!sprite) return;
+    sprite->setScale(.6f);
+    auto button = CCMenuItemExt::createSpriteExtra(sprite, [action](auto) { action(); });
+    button->setPosition({ x, 0.f });
+    menu->addChild(button);
+}
+
+$on_mod(Loaded) {
+    ModPopupUIEvent().listen([](FLAlertLayer* popup, std::string_view modID, std::optional<Mod*>) {
+        std::string id(modID);
+        if (!popup || !popup->m_mainLayer) return;
+        auto menuID = "update-menu"_spr;
+        if (popup->m_mainLayer->getChildByID(menuID)) return;
+
+        auto menu = CCMenu::create();
+        menu->setID(menuID);
+        auto size = popup->m_mainLayer->getContentSize();
+        menu->setPosition({ size.width / 2, size.height });
+
+        if (s_updates.contains(id)) {
+            addButton(menu, "Update", -90.f, [id] { install(id); });
+            addButton(menu, "Skip", 0.f, [id] { if (s_updates.contains(id)) skip(id); });
+        }
+        if (Mod::get()->getSavedValue<bool>("backup-" + id)) {
+            addButton(menu, "Rollback", 90.f, [id] { rollback(id); });
+        }
+        if (id == Mod::get()->getID()) {
+            addButton(menu, "Check now", -180.f, [] { checkAll(true); });
+        }
+        popup->m_mainLayer->addChild(menu, 100);
+    }).leak();
+}
 
 class $modify(MenuLayer) {
     bool init() {
         if (!MenuLayer::init()) return false;
-
         if (!s_started) {
             s_started = true;
             checkAll();
@@ -171,12 +296,14 @@ class $modify(CCScheduler) {
         CCScheduler::update(dt);
         if (!s_started) return;
 
+        if (s_spinner && s_shown != s_percent) {
+            s_shown = s_percent;
+            s_spinner->setString("Downloading " + s_current + " " + std::to_string(s_shown) + "%");
+        }
+
         s_elapsed += dt;
         auto minutes = Mod::get()->getSettingValue<int64_t>("check-interval");
-
-        // If the time is up during a level, wait until it is closed
         if (s_elapsed < minutes * 60.f || PlayLayer::get()) return;
-
         s_elapsed = 0.f;
         checkAll();
     }
