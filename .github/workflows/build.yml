@@ -1,5 +1,12 @@
 name: Build
-on: [push, workflow_dispatch]
+on:
+  push:
+    branches: [main]
+    tags: ["v*"]
+  workflow_dispatch:
+
+permissions:
+  contents: write
 
 jobs:
   build:
@@ -24,3 +31,8 @@ jobs:
         with:
           name: mod
           path: ${{ steps.combine.outputs.build-output }}
+      - name: Publish release
+        if: startsWith(github.ref, 'refs/tags/v')
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release create "$GITHUB_REF_NAME" "${{ steps.combine.outputs.build-output }}"/*.geode -R "$GITHUB_REPOSITORY" --generate-notes

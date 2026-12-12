@@ -3,7 +3,7 @@
     "gd": { "android": "2.2091" },
     "id": "me.github-updater",
     "name": "GitHub Updater",
-    "version": "v1.0.0",
+    "version": "v1.1.0",
     "developer": "me",
     "description": "Updates my mods from GitHub releases.",
     "settings": {

@@ -75,6 +75,10 @@ class $modify(MenuLayer) {
         if (checked) return true;
         checked = true;
 
+        // The updater checks itself; the repo name is filled in at build time
+        std::string self = SELF_REPO;
+        if (!self.empty()) check(Mod::get()->getID(), self);
+
         // Format: mod.id=user/repo, other.id=user/repo2
         std::stringstream list(Mod::get()->getSettingValue<std::string>("mods"));
         std::string entry;
