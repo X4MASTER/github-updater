@@ -1,6 +1,7 @@
 # GitHub Updater
 
-**Warning:** this mod was made with the help of AI (Claude by Anthropic). Expect bugs and use it at your own risk.
+> [!WARNING]
+> This mod was made with the help of AI (Claude by Anthropic). Expect bugs and use it at your own risk.
 
 Keep your mods up to date **straight from GitHub releases**, without waiting on the Geode index.
 
