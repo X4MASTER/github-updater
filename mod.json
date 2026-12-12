@@ -6,9 +6,9 @@
     },
     "id": "x4master.github-updater",
     "name": "GitHub Updater",
-    "version": "v1.1.8",
+    "version": "v1.2.0",
     "developer": "X4MASTER",
-    "description": "Updates my mods from GitHub releases.",
+    "description": "Keeps your mods up to date straight from GitHub releases.",
     "settings": {
         "level-replays": {
             "type": "bool",
@@ -21,6 +21,26 @@
             "name": "Other mods",
             "description": "Optional. mod.id=user/repo, separated by commas",
             "default": ""
+        },
+        "check-interval": {
+            "type": "int",
+            "name": "Check every (minutes)",
+            "description": "How often to look for updates",
+            "default": 5,
+            "min": 1,
+            "max": 60
         }
+    },
+    "tags": [
+        "utility",
+        "online",
+        "developer"
+    ],
+    "links": {
+        "source": "https://github.com/X4MASTER/github-updater"
+    },
+    "issues": {
+        "info": "Report bugs on GitHub.",
+        "url": "https://github.com/X4MASTER/github-updater/issues"
     }
 }

@@ -1,16 +1,21 @@
 #include <Geode/Geode.hpp>
 #include <Geode/modify/MenuLayer.hpp>
+#include <Geode/modify/CCScheduler.hpp>
 #include <Geode/utils/web.hpp>
 #include <Geode/utils/async.hpp>
 #include <Geode/ui/Popup.hpp>
 #include <Geode/ui/GeodeUI.hpp>
 #include <map>
+#include <set>
 #include <sstream>
 
 using namespace geode::prelude;
 
 // Updates found this session: mod id -> download link
 static std::map<std::string, std::string> s_updates;
+
+static std::set<std::string> s_prompted;  // versions already asked about
+static std::set<std::string> s_installed; // waiting for a restart
 
 static web::WebRequest request() {
     web::WebRequest req;
@@ -40,6 +45,7 @@ static void install(std::string id, std::string url) {
         if (!saved) return notify("Could not save " + id);
 
         s_updates.erase(id);
+        s_installed.insert(id);
 
         createQuickPopup(
             "Update installed",
@@ -53,7 +59,7 @@ static void install(std::string id, std::string url) {
 }
 
 static void check(std::string id, std::string repo) {
-    if (!Loader::get()->getInstalledMod(id)) return;
+    if (s_installed.contains(id) || !Loader::get()->getInstalledMod(id)) return;
 
     auto api = "https://api.github.com/repos/" + repo + "/releases/latest";
     async::spawn(request().get(api), [id](web::WebResponse res) {
@@ -75,6 +81,9 @@ static void check(std::string id, std::string repo) {
             auto url = asset["browser_download_url"].asString().unwrapOr("");
 
             s_updates[id] = url;
+
+            // Never interrupt a level, and only ask once per version
+            if (PlayLayer::get() || !s_prompted.insert(id + tag).second) return;
 
             createQuickPopup(
                 "Update available",
@@ -121,32 +130,54 @@ $on_mod(Loaded) {
     }).leak();
 }
 
+static void checkAll() {
+    // The updater checks itself; the repo name is filled in at build time
+    std::string self = SELF_REPO;
+    if (!self.empty()) check(Mod::get()->getID(), self);
+
+    if (Mod::get()->getSettingValue<bool>("level-replays")) {
+        check("x4master.level-replays", "X4MASTER/Geode-texture-fix");
+    }
+
+    // Format: mod.id=user/repo, other.id=user/repo2
+    std::stringstream list(Mod::get()->getSettingValue<std::string>("extra-mods"));
+    std::string entry;
+    while (std::getline(list, entry, ',')) {
+        std::erase(entry, ' ');
+        auto eq = entry.find('=');
+        if (eq != std::string::npos) {
+            check(entry.substr(0, eq), entry.substr(eq + 1));
+        }
+    }
+}
+
+static bool s_started = false;
+static float s_elapsed = 0.f;
+
 class $modify(MenuLayer) {
     bool init() {
         if (!MenuLayer::init()) return false;
 
-        static bool checked = false;
-        if (checked) return true;
-        checked = true;
-
-        // The updater checks itself; the repo name is filled in at build time
-        std::string self = SELF_REPO;
-        if (!self.empty()) check(Mod::get()->getID(), self);
-
-        if (Mod::get()->getSettingValue<bool>("level-replays")) {
-            check("x4master.level-replays", "X4MASTER/Geode-texture-fix");
-        }
-
-        // Format: mod.id=user/repo, other.id=user/repo2
-        std::stringstream list(Mod::get()->getSettingValue<std::string>("extra-mods"));
-        std::string entry;
-        while (std::getline(list, entry, ',')) {
-            std::erase(entry, ' ');
-            auto eq = entry.find('=');
-            if (eq != std::string::npos) {
-                check(entry.substr(0, eq), entry.substr(eq + 1));
-            }
+        if (!s_started) {
+            s_started = true;
+            checkAll();
         }
         return true;
+    }
+};
+
+class $modify(CCScheduler) {
+    void update(float dt) {
+        CCScheduler::update(dt);
+        if (!s_started) return;
+
+        s_elapsed += dt;
+        auto minutes = Mod::get()->getSettingValue<int64_t>("check-interval");
+
+        // If the time is up during a level, wait until it is closed
+        if (s_elapsed < minutes * 60.f || PlayLayer::get()) return;
+
+        s_elapsed = 0.f;
+        checkAll();
     }
 };

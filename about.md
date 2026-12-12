@@ -1,11 +1,25 @@
 # GitHub Updater
 
-Updates your mods straight from GitHub releases.
+**Warning:** this mod was made with the help of AI (Claude by Anthropic). Expect bugs and use it at your own risk.
 
-- Checks when you reach the main menu
+Keep your mods up to date **straight from GitHub releases**, without waiting on the Geode index.
+
+## Features
+- Checks when you open the game, then every 5 minutes (configurable)
+- Never interrupts you during a level
 - Asks before installing anything
-- Updates itself too
+- **Update** button on the mod's page in Geode
+- Restart button after installing
+- Updates itself
 
-Turn Level Replays updates on or off in settings. Add other mods as `mod.id=user/repo`, separated by commas.
+## Settings
+- **Level Replays**: turn its updates on or off
+- **Other mods**: `mod.id=user/repo`, separated by commas
+- **Check every (minutes)**: from 1 to 60
 
-**Only add repos you trust.** Their releases run as code on your device.
+## Stay safe
+Only add repos you trust. Their releases run as code on your device.
+
+## Links
+- [Source code](https://github.com/X4MASTER/github-updater)
+- [Report a bug](https://github.com/X4MASTER/github-updater/issues)

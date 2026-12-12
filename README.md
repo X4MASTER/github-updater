@@ -1,21 +1,36 @@
 # GitHub Updater
 
-Updates your mods straight from GitHub releases.
+**Warning:** this mod was made with the help of AI (Claude by Anthropic). Expect bugs and use it at your own risk.
 
-- Checks when you reach the main menu
+Keep your mods up to date **straight from GitHub releases**, without waiting on the Geode index.
+
+## Features
+- Checks when you open the game, then every 5 minutes (configurable)
+- Never interrupts you during a level
 - Asks before installing anything
-- Updates itself too
+- **Update** button on the mod's page in Geode
+- Restart button after installing
+- Updates itself
 
-Turn Level Replays updates on or off in settings. Add other mods as `mod.id=user/repo`, separated by commas.
+## Settings
+- **Level Replays**: turn its updates on or off
+- **Other mods**: `mod.id=user/repo`, separated by commas
+- **Check every (minutes)**: from 1 to 60
 
-**Only add repos you trust.** Their releases run as code on your device.
+## Stay safe
+Only add repos you trust. Their releases run as code on your device.
 
-## Requirements for each mod
-- Public GitHub repo
-- Release tag matches the version in `mod.json` (such as `v1.0.1`)
-- Release asset named `<mod id>.geode`
+## Links
+- [Source code](https://github.com/X4MASTER/github-updater)
+- [Report a bug](https://github.com/X4MASTER/github-updater/issues)
 
-## Releasing a new version of this updater
+## Adding your own mod
+- The GitHub repo must be public
+- The release tag must match the version in `mod.json` (such as `v1.0.1`)
+- The release needs a file named `<mod id>.geode`
+- GitHub limits anonymous checks to 60 per hour, so use a longer interval with many mods
+
+## Releasing a new version of the updater
 1. Raise `version` in `mod.json`
 2. Commit and push
-3. Push a matching tag: `git tag v1.1.9 && git push origin v1.1.9`
+3. Push a matching tag: `git tag v1.2.1 && git push origin v1.2.1`
