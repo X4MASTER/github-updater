@@ -26,6 +26,7 @@ static std::atomic<int> s_percent = 0;
 static std::string s_current;
 static int s_pending = 0, s_shown = -1;
 static bool s_manual = false, s_needRestart = false;
+static std::string s_target; // mod being checked by hand, empty means all
 static bool s_started = false;
 static float s_elapsed = 0.f;
 
@@ -144,11 +145,12 @@ static void present() {
 
     std::vector<std::string> fresh;
     for (auto const& [id, update] : s_updates) {
-        if (s_prompted.insert(id + update.tag).second) fresh.push_back(id);
+        if (s_prompted.insert(id + "|" + update.tag).second) fresh.push_back(id);
     }
 
     if (fresh.empty()) {
-        if (s_manual && s_updates.empty()) notify("No new updates found");
+        bool none = s_target.empty() ? s_updates.empty() : !s_updates.contains(s_target);
+        if (s_manual && none) notify("No new updates found");
         return;
     }
 
@@ -170,7 +172,10 @@ static void present() {
 }
 
 static void handle(std::string const& id, bool beta, web::WebResponse& res) {
-    if (!res.ok()) return log::warn("Check failed for {}", id);
+    if (!res.ok()) {
+        if (s_manual) notify("Could not check " + id);
+        return log::warn("Check failed for {}", id);
+    }
     auto parsed = res.json();
     if (!parsed) return;
     auto json = parsed.unwrap();
@@ -222,35 +227,62 @@ static void check(std::string id, std::string repo) {
     });
 }
 
-static void checkAll(bool manual = false) {
-    if (s_pending > 0 || !s_current.empty() || !s_queue.empty()) return;
-    s_manual = manual;
-    if (manual) s_prompted.clear();
-    s_updates.clear();
+// Every mod the updater looks after, with its repo
+static std::map<std::string, std::string> targets() {
+    std::map<std::string, std::string> list;
 
     std::string self = SELF_REPO;
-    if (!self.empty()) check(Mod::get()->getID(), self);
+    if (!self.empty()) list[Mod::get()->getID()] = self;
 
     if (Mod::get()->getSettingValue<bool>("level-replays")) {
-        check("x4master.level-replays", "X4MASTER/Geode-texture-fix");
+        list["x4master.level-replays"] = "X4MASTER/Geode-texture-fix";
     }
 
-    std::stringstream list(Mod::get()->getSettingValue<std::string>("extra-mods"));
+    std::stringstream extra(Mod::get()->getSettingValue<std::string>("extra-mods"));
     std::string entry;
-    while (std::getline(list, entry, ',')) {
+    while (std::getline(extra, entry, ',')) {
         std::erase(entry, ' ');
         auto eq = entry.find('=');
-        if (eq != std::string::npos) check(entry.substr(0, eq), entry.substr(eq + 1));
+        if (eq != std::string::npos) list[entry.substr(0, eq)] = entry.substr(eq + 1);
     }
+    return list;
+}
+
+static bool busy() {
+    return s_pending > 0 || !s_current.empty() || !s_queue.empty();
+}
+
+static void checkAll(bool manual = false) {
+    if (busy()) return;
+    s_manual = manual;
+    s_target.clear();
+    s_updates.clear();
+    for (auto const& [id, repo] : targets()) check(id, repo);
+}
+
+static void checkOne(std::string const& id) {
+    if (busy()) return notify("Already busy, try again in a moment");
+    if (s_installed.contains(id)) return notify("Restart GD first");
+
+    auto list = targets();
+    if (!list.contains(id)) return;
+
+    s_manual = true;
+    s_target = id;
+    s_updates.erase(id);
+    // Asking by hand also brings back a skipped version
+    Mod::get()->setSavedValue<std::string>("skip-" + id, "");
+    std::erase_if(s_prompted, [&](std::string const& key) { return key.starts_with(id + "|"); });
+    notify("Checking " + id);
+    check(id, list[id]);
 }
 
 template <class F>
-static void addButton(CCMenu* menu, char const* label, float x, F action) {
+static void addButton(CCMenu* menu, char const* label, F action) {
     auto sprite = ButtonSprite::create(label, "goldFont.fnt", "GJ_button_01.png", .8f);
     if (!sprite) return;
     sprite->setScale(.6f);
     auto button = CCMenuItemExt::createSpriteExtra(sprite, [action](auto) { action(); });
-    button->setPosition({ x, 0.f });
     menu->addChild(button);
 }
 
@@ -263,19 +295,26 @@ $on_mod(Loaded) {
 
         auto menu = CCMenu::create();
         menu->setID(menuID);
-        auto size = popup->m_mainLayer->getContentSize();
-        menu->setPosition({ size.width / 2, size.height });
 
+        if (targets().contains(id)) {
+            addButton(menu, "Check now", [id] { checkOne(id); });
+        }
         if (s_updates.contains(id)) {
-            addButton(menu, "Update", -90.f, [id] { install(id); });
-            addButton(menu, "Skip", 0.f, [id] { if (s_updates.contains(id)) skip(id); });
+            addButton(menu, "Update", [id] { install(id); });
+            addButton(menu, "Skip", [id] { if (s_updates.contains(id)) skip(id); });
         }
         if (Mod::get()->getSavedValue<bool>("backup-" + id)) {
-            addButton(menu, "Rollback", 90.f, [id] { rollback(id); });
+            addButton(menu, "Rollback", [id] { rollback(id); });
         }
-        if (id == Mod::get()->getID()) {
-            addButton(menu, "Check now", -180.f, [] { checkAll(true); });
-        }
+
+        // Sits on the bottom edge, away from the close button
+        auto size = popup->m_mainLayer->getContentSize();
+        menu->ignoreAnchorPointForPosition(false);
+        menu->setAnchorPoint({ .5f, .5f });
+        menu->setContentSize({ 360.f, 24.f });
+        menu->setPosition({ size.width / 2, 0.f });
+        menu->setLayout(RowLayout::create()->setGap(8.f));
+        menu->updateLayout();
         popup->m_mainLayer->addChild(menu, 100);
     }).leak();
 }

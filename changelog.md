@@ -1,5 +1,9 @@
 # Changelog
 
+## v1.3.1
+- Check now on every tracked mod
+- Buttons no longer cover the close button
+
 ## v1.3.0
 - Release notes, Update all and download progress
 - Skip version, Rollback and Check now
