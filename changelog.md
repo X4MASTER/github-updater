@@ -1,5 +1,8 @@
 # Changelog
 
+## v1.1.4
+- Windows support
+
 ## v1.1.3
 - Fixed default repo
 

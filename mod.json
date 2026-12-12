@@ -1,9 +1,9 @@
 {
     "geode": "6.1.0",
-    "gd": { "android": "2.2091" },
+    "gd": { "android": "2.2091", "win": "2.2091" },
     "id": "x4master.github-updater",
     "name": "GitHub Updater",
-    "version": "v1.1.3",
+    "version": "v1.1.4",
     "developer": "x4master",
     "description": "Updates my mods from GitHub releases.",
     "settings": {
