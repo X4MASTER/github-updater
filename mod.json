@@ -1,17 +1,26 @@
 {
     "geode": "6.1.0",
-    "gd": { "android": "2.2091", "win": "2.2091" },
+    "gd": {
+        "android": "2.2091",
+        "win": "2.2091"
+    },
     "id": "x4master.github-updater",
     "name": "GitHub Updater",
-    "version": "v1.1.4",
-    "developer": "x4master",
+    "version": "v1.1.5",
+    "developer": "X4MASTER",
     "description": "Updates my mods from GitHub releases.",
     "settings": {
-        "mods": {
+        "level-replays": {
+            "type": "bool",
+            "name": "Level Replays",
+            "description": "Check Level Replays for updates",
+            "default": true
+        },
+        "extra-mods": {
             "type": "string",
-            "name": "Mods to update",
-            "description": "mod.id=user/repo, separated by commas",
-            "default": "x4master.level-replays=X4MASTER/Geode-texture-fix"
+            "name": "Other mods",
+            "description": "Optional. mod.id=user/repo, separated by commas",
+            "default": ""
         }
     }
 }

@@ -1,5 +1,9 @@
 # Changelog
 
+## v1.1.5
+- Cleaner settings
+- Creator name is now X4MASTER
+
 ## v1.1.4
 - Windows support
 

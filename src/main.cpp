@@ -79,8 +79,12 @@ class $modify(MenuLayer) {
         std::string self = SELF_REPO;
         if (!self.empty()) check(Mod::get()->getID(), self);
 
+        if (Mod::get()->getSettingValue<bool>("level-replays")) {
+            check("x4master.level-replays", "X4MASTER/Geode-texture-fix");
+        }
+
         // Format: mod.id=user/repo, other.id=user/repo2
-        std::stringstream list(Mod::get()->getSettingValue<std::string>("mods"));
+        std::stringstream list(Mod::get()->getSettingValue<std::string>("extra-mods"));
         std::string entry;
         while (std::getline(list, entry, ',')) {
             std::erase(entry, ' ');
