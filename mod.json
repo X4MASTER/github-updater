@@ -1,17 +1,17 @@
 {
     "geode": "6.1.0",
     "gd": { "android": "2.2091" },
-    "id": "me.github-updater",
+    "id": "x4master.github-updater",
     "name": "GitHub Updater",
-    "version": "v1.1.0",
-    "developer": "me",
+    "version": "v1.1.3",
+    "developer": "x4master",
     "description": "Updates my mods from GitHub releases.",
     "settings": {
         "mods": {
             "type": "string",
             "name": "Mods to update",
             "description": "mod.id=user/repo, separated by commas",
-            "default": ""
+            "default": "x4master.level-replays=X4MASTER/Geode-texture-fix"
         }
     }
 }

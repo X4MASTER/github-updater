@@ -1,5 +1,14 @@
 # Changelog
 
+## v1.1.3
+- Fixed default repo
+
+## v1.1.2
+- Level Replays is in the list by default
+
+## v1.1.1
+- ID is now x4master.github-updater
+
 ## v1.1.0
 - Updates itself
 - Added description and README
