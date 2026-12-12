@@ -1,0 +1,17 @@
+{
+    "geode": "6.1.0",
+    "gd": { "android": "2.2091" },
+    "id": "me.github-updater",
+    "name": "GitHub Updater",
+    "version": "v1.0.0",
+    "developer": "me",
+    "description": "Updates my mods from GitHub releases.",
+    "settings": {
+        "mods": {
+            "type": "string",
+            "name": "Mods to update",
+            "description": "mod.id=user/repo, separated by commas",
+            "default": ""
+        }
+    }
+}
