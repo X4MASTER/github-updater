@@ -6,7 +6,7 @@
     },
     "id": "x4master.github-updater",
     "name": "GitHub Updater",
-    "version": "v1.3.5",
+    "version": "v1.3.6",
     "developer": "X4MASTER",
     "description": "Keeps your mods up to date straight from GitHub releases.",
     "settings": {
@@ -55,5 +55,10 @@
     "issues": {
         "info": "Report bugs on GitHub.",
         "url": "https://github.com/X4MASTER/github-updater/issues"
+    },
+    "resources": {
+        "files": [
+            "resources/*.png"
+        ]
     }
 }

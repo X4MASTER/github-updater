@@ -7,6 +7,7 @@
 #include <Geode/loader/Dirs.hpp>
 #include <Geode/ui/Popup.hpp>
 #include <Geode/ui/GeodeUI.hpp>
+#include <Geode/ui/BasedButtonSprite.hpp>
 #include <algorithm>
 #include <atomic>
 #include <deque>
@@ -295,10 +296,12 @@ static void checkOne(std::string const& id) {
     check(id, list[id]);
 }
 
-// A round GD button, using the game's own icons
+// Same dark round style as the settings gear on the popup
 template <class F>
 static void addButton(CCMenu* menu, char const* frame, F action) {
-    auto sprite = CCSprite::createWithSpriteFrameName(frame);
+    auto sprite = CircleButtonSprite::createWithSprite(
+        frame, 1.f, CircleBaseColor::DarkPurple, CircleBaseSize::Medium
+    );
     if (!sprite) return;
     sprite->setScale(32.f / sprite->getContentSize().width);
     auto button = CCMenuItemExt::createSpriteExtra(sprite, [action](auto) { action(); });
@@ -316,14 +319,14 @@ $on_mod(Loaded) {
         menu->setID(menuID);
 
         if (targets().contains(id)) {
-            addButton(menu, "GJ_updateBtn_001.png", [id] { checkOne(id); });
+            addButton(menu, "check.png"_spr, [id] { checkOne(id); });
         }
         if (s_updates.contains(id)) {
-            addButton(menu, "GJ_downloadBtn_001.png", [id] { install(id); });
-            addButton(menu, "GJ_deleteBtn_001.png", [id] { if (s_updates.contains(id)) skip(id); });
+            addButton(menu, "update.png"_spr, [id] { install(id); });
+            addButton(menu, "skip.png"_spr, [id] { if (s_updates.contains(id)) skip(id); });
         }
         if (Mod::get()->getSavedValue<bool>("backup-" + id)) {
-            addButton(menu, "GJ_undoBtn_001.png", [id] { rollback(id); });
+            addButton(menu, "rollback.png"_spr, [id] { rollback(id); });
         }
 
         // A column on the right edge, mirroring the close button's corner

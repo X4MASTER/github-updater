@@ -1,5 +1,8 @@
 # Changelog
 
+## v1.3.6
+- Buttons match the Geode popup style
+
 ## v1.3.5
 - Original logo
 
