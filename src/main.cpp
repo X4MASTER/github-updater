@@ -34,6 +34,14 @@ static float s_elapsed = 0.f;
 
 static Ref<Notification> s_note;
 static bool s_checkFailed = false;
+static std::map<std::string, std::string> s_names; // id -> name from the repo
+
+// Name from the repo's mod.json, then the installed mod, then the id
+static std::string displayName(std::string const& id) {
+    if (s_names.contains(id)) return s_names[id];
+    if (auto mod = Loader::get()->getInstalledMod(id)) return std::string(mod->getName());
+    return id;
+}
 
 // Reuse the notification on screen so they never pile up
 static void notify(std::string const& text) {
@@ -100,7 +108,7 @@ static void downloadNext() {
 
     s_percent = 0;
     s_shown = -1;
-    s_spinner = Notification::create("Downloading " + id, NotificationIcon::Loading, 0.f);
+    s_spinner = Notification::create("Downloading " + displayName(id), NotificationIcon::Loading, 0.f);
     s_spinner->show();
 
     auto req = request();
@@ -121,7 +129,7 @@ static void downloadNext() {
             s_needRestart = true;
         } else {
             FLAlertLayer::create(
-                "Update failed", (id + ": " + error).c_str(), "OK"
+                "Update failed", (displayName(id) + ": " + error).c_str(), "OK"
             )->show();
         }
         downloadNext();
@@ -173,7 +181,7 @@ static void present() {
     std::string text;
     for (auto const& id : fresh) {
         auto const& update = s_updates[id];
-        text += "# " + id + "\n**" + update.tag + "**\n\n" + update.notes + "\n\n";
+        text += "# " + displayName(id) + "\n**" + update.tag + "**\n\n" + update.notes + "\n\n";
     }
 
     MDPopup::create(
@@ -183,6 +191,27 @@ static void present() {
             if (yes) for (auto const& id : fresh) install(id);
         }
     )->show();
+}
+
+// Reads "name" from mod.json at the release tag (repo root, then mod/)
+static void fetchName(std::string id, std::string repo, std::string tag, std::string file) {
+    ++s_pending;
+    auto url = "https://raw.githubusercontent.com/" + repo + "/" + tag + "/" + file;
+    async::spawn(request().get(url), [id, repo, tag, file](web::WebResponse res) {
+        bool found = false;
+        if (res.ok()) {
+            if (auto json = res.json()) {
+                auto data = json.unwrap();
+                auto name = data["name"].asString().unwrapOr("");
+                if (!name.empty() && data["id"].asString().unwrapOr("") == id) {
+                    s_names[id] = name;
+                    found = true;
+                }
+            }
+        }
+        if (!found && file == "mod.json") fetchName(id, repo, tag, "mod/mod.json");
+        if (--s_pending == 0) present();
+    });
 }
 
 // "v1.2.0-build.7" or "v1.2.0+build7" becomes "v1.2.0"
@@ -195,10 +224,10 @@ static std::string versionPart(std::string tag) {
     return tag;
 }
 
-static void handle(std::string const& id, bool beta, web::WebResponse& res) {
+static void handle(std::string const& id, std::string const& repo, bool beta, web::WebResponse& res) {
     if (!res.ok()) {
         s_checkFailed = true;
-        if (s_manual) notify("Could not check " + id + " (error " + std::to_string(res.code()) + ")");
+        if (s_manual) notify("Could not check " + displayName(id) + " (error " + std::to_string(res.code()) + ")");
         return log::warn("Check failed for {}", id);
     }
     auto parsed = res.json();
@@ -230,6 +259,7 @@ static void handle(std::string const& id, bool beta, web::WebResponse& res) {
         if (asset["name"].asString().unwrapOr("") != id + ".geode") continue;
         auto url = asset["browser_download_url"].asString().unwrapOr("");
         s_updates[id] = { url, tag, notes };
+        fetchName(id, repo, tag, "mod.json");
         return;
     }
 }
@@ -244,8 +274,8 @@ static void check(std::string id, std::string repo) {
         (beta ? "/releases?per_page=1" : "/releases/latest");
 
     ++s_pending;
-    async::spawn(request().get(api), [id, beta](web::WebResponse res) {
-        handle(id, beta, res);
+    async::spawn(request().get(api), [id, repo, beta](web::WebResponse res) {
+        handle(id, repo, beta, res);
         if (--s_pending == 0) present();
     });
 }
@@ -298,7 +328,7 @@ static void checkOne(std::string const& id) {
     // Asking by hand also brings back a skipped version
     Mod::get()->setSavedValue<std::string>("skip-" + id, "");
     std::erase_if(s_prompted, [&](std::string const& key) { return key.starts_with(id + "|"); });
-    notify("Checking " + id);
+    notify("Checking " + displayName(id));
     check(id, list[id]);
 }
 
@@ -365,7 +395,7 @@ class $modify(CCScheduler) {
 
         if (s_spinner && s_shown != s_percent) {
             s_shown = s_percent;
-            s_spinner->setString("Downloading " + s_current + " " + std::to_string(s_shown) + "%");
+            s_spinner->setString("Downloading " + displayName(s_current) + " " + std::to_string(s_shown) + "%");
         }
 
         s_elapsed += dt;

@@ -1,5 +1,8 @@
 # Changelog
 
+## v1.4.1
+- Shows mod names instead of IDs
+
 ## v1.4.0
 - Updated logo
 
