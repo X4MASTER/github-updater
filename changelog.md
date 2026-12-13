@@ -1,5 +1,11 @@
 # Changelog
 
+## v1.3.8
+- Redrawn button icons
+
+## v1.3.7
+- Buttons sit outside the popup
+
 ## v1.3.6
 - Buttons match the Geode popup style
 

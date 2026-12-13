@@ -329,12 +329,12 @@ $on_mod(Loaded) {
             addButton(menu, "rollback.png"_spr, [id] { rollback(id); });
         }
 
-        // A column on the right edge, mirroring the close button's corner
+        // A column just outside the right edge, clear of the description
         auto size = popup->m_mainLayer->getContentSize();
         menu->ignoreAnchorPointForPosition(false);
         menu->setAnchorPoint({ .5f, 0.f });
         menu->setContentSize({ 36.f, 160.f });
-        menu->setPosition({ size.width, 0.f });
+        menu->setPosition({ size.width + 26.f, 0.f });
         menu->setLayout(ColumnLayout::create()->setGap(6.f)->setAxisAlignment(AxisAlignment::Start));
         menu->updateLayout();
         popup->m_mainLayer->addChild(menu, 100);
