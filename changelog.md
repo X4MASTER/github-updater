@@ -1,5 +1,10 @@
 # Changelog
 
+## v1.3.9
+- Geode-style update popup with formatted release notes
+- Notifications no longer pile up
+- Failures show the reason
+
 ## v1.3.8
 - Redrawn button icons
 

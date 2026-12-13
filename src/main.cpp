@@ -6,6 +6,7 @@
 #include <Geode/utils/file.hpp>
 #include <Geode/loader/Dirs.hpp>
 #include <Geode/ui/Popup.hpp>
+#include <Geode/ui/MDPopup.hpp>
 #include <Geode/ui/GeodeUI.hpp>
 #include <Geode/ui/BasedButtonSprite.hpp>
 #include <algorithm>
@@ -31,8 +32,14 @@ static std::string s_target; // mod being checked by hand, empty means all
 static bool s_started = false;
 static float s_elapsed = 0.f;
 
+static Ref<Notification> s_note;
+static bool s_checkFailed = false;
+
+// Reuse the notification on screen so they never pile up
 static void notify(std::string const& text) {
-    Notification::create(text, NotificationIcon::Info)->show();
+    if (s_note && s_note->getParent()) return s_note->setString(text);
+    s_note = Notification::create(text, NotificationIcon::Info, 1.5f);
+    s_note->show();
 }
 
 static web::WebRequest request() {
@@ -53,21 +60,26 @@ static auto backupPath(std::string const& id) {
 
 static void downloadNext();
 
-static bool save(std::string const& id, std::string const& tag, web::WebResponse& res) {
+// Returns why it failed, or an empty string on success
+static std::string save(std::string const& id, std::string const& tag, web::WebResponse& res) {
+    if (!res.ok()) return "download error " + std::to_string(res.code());
     auto const& data = res.data();
-    if (!res.ok() || data.size() < 4 || data[0] != 'P' || data[1] != 'K') return false;
+    if (data.size() < 4 || data[0] != 'P' || data[1] != 'K') return "not a mod file";
 
     auto mod = Loader::get()->getInstalledMod(id);
-    if (!mod) return static_cast<bool>(res.into(dirs::getModsDir() / (id + ".geode")));
+    if (!mod) {
+        if (!res.into(dirs::getModsDir() / (id + ".geode"))) return "could not write the file";
+        return "";
+    }
 
     // Keep the old file for rollback, and never update without it
     auto old = file::readBinary(mod->getPackagePath());
-    if (!old || !file::writeBinary(backupPath(id), old.unwrap())) return false;
-    if (!res.into(mod->getPackagePath())) return false;
+    if (!old || !file::writeBinary(backupPath(id), old.unwrap())) return "backup failed";
+    if (!res.into(mod->getPackagePath())) return "could not write the file";
 
     Mod::get()->setSavedValue<bool>("backup-" + id, true);
     Mod::get()->setSavedValue<std::string>("from-" + id, tag);
-    return true;
+    return "";
 }
 
 static void downloadNext() {
@@ -102,12 +114,15 @@ static void downloadNext() {
         s_spinner = nullptr;
         s_current.clear();
 
-        if (save(id, tag, res)) {
+        auto error = save(id, tag, res);
+        if (error.empty()) {
             s_installed.insert(id);
             s_updates.erase(id);
             s_needRestart = true;
         } else {
-            notify("Update failed: " + id);
+            FLAlertLayer::create(
+                "Update failed", (id + ": " + error).c_str(), "OK"
+            )->show();
         }
         downloadNext();
     });
@@ -151,25 +166,23 @@ static void present() {
 
     if (fresh.empty()) {
         bool none = s_target.empty() ? s_updates.empty() : !s_updates.contains(s_target);
-        if (s_manual && none) notify("No new updates found");
+        if (s_manual && none && !s_checkFailed) notify("No new updates found");
         return;
     }
 
     std::string text;
-    if (fresh.size() == 1) {
-        auto const& update = s_updates[fresh[0]];
-        text = fresh[0] + " " + update.tag + "\n" + update.notes;
-    } else {
-        for (auto const& id : fresh) text += id + " " + s_updates[id].tag + "\n";
+    for (auto const& id : fresh) {
+        auto const& update = s_updates[id];
+        text += "# " + id + "\n**" + update.tag + "**\n\n" + update.notes + "\n\n";
     }
 
-    createQuickPopup(
+    MDPopup::create(
         "Update available", text,
         "Later", fresh.size() == 1 ? "Update" : "Update all",
-        [fresh](auto, bool yes) {
+        [fresh](bool yes) {
             if (yes) for (auto const& id : fresh) install(id);
         }
-    );
+    )->show();
 }
 
 // "v1.2.0-build.7" or "v1.2.0+build7" becomes "v1.2.0"
@@ -184,7 +197,8 @@ static std::string versionPart(std::string tag) {
 
 static void handle(std::string const& id, bool beta, web::WebResponse& res) {
     if (!res.ok()) {
-        if (s_manual) notify("Could not check " + id);
+        s_checkFailed = true;
+        if (s_manual) notify("Could not check " + id + " (error " + std::to_string(res.code()) + ")");
         return log::warn("Check failed for {}", id);
     }
     auto parsed = res.json();
@@ -212,16 +226,6 @@ static void handle(std::string const& id, bool beta, web::WebResponse& res) {
     if (Mod::get()->getSavedValue<std::string>("skip-" + id) == tag) return;
 
     auto notes = json["body"].asString().unwrapOr("");
-    if (notes.size() > 300) {
-        auto cut = notes.find_last_of(" \n", 300);
-        if (cut == std::string::npos) {
-            cut = 300;
-            // Don't split a multi-byte character
-            while (cut > 0 && (notes[cut] & 0xC0) == 0x80) --cut;
-        }
-        notes = notes.substr(0, cut) + "...";
-    }
-
     for (auto& asset : json["assets"]) {
         if (asset["name"].asString().unwrapOr("") != id + ".geode") continue;
         auto url = asset["browser_download_url"].asString().unwrapOr("");
@@ -274,19 +278,21 @@ static bool busy() {
 static void checkAll(bool manual = false) {
     if (busy()) return;
     s_manual = manual;
+    s_checkFailed = false;
     s_target.clear();
     s_updates.clear();
     for (auto const& [id, repo] : targets()) check(id, repo);
 }
 
 static void checkOne(std::string const& id) {
-    if (busy()) return notify("Already busy, try again in a moment");
+    if (busy()) return;
     if (s_installed.contains(id)) return notify("Restart GD first");
 
     auto list = targets();
     if (!list.contains(id)) return;
 
     s_manual = true;
+    s_checkFailed = false;
     s_target = id;
     s_updates.erase(id);
     // Asking by hand also brings back a skipped version
