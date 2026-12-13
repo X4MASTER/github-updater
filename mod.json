@@ -6,7 +6,7 @@
     },
     "id": "x4master.github-updater",
     "name": "GitHub Updater",
-    "version": "v1.3.2",
+    "version": "v1.3.5",
     "developer": "X4MASTER",
     "description": "Keeps your mods up to date straight from GitHub releases.",
     "settings": {
@@ -49,7 +49,8 @@
         "developer"
     ],
     "links": {
-        "source": "https://github.com/X4MASTER/github-updater"
+        "source": "https://github.com/X4MASTER/github-updater",
+        "community": "https://discord.gg/88MY4XtsWg"
     },
     "issues": {
         "info": "Report bugs on GitHub.",

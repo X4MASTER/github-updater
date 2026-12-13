@@ -24,5 +24,6 @@ Keep your mods up to date **straight from GitHub releases**, without waiting on 
 Only add repos you trust. Their releases run as code on your device.
 
 ## Links
+- [Discord server](https://discord.gg/88MY4XtsWg)
 - [Source code](https://github.com/X4MASTER/github-updater)
 - [Report a bug](https://github.com/X4MASTER/github-updater/issues)

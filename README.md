@@ -25,6 +25,7 @@ Keep your mods up to date **straight from GitHub releases**, without waiting on 
 Only add repos you trust. Their releases run as code on your device.
 
 ## Links
+- [Discord server](https://discord.gg/88MY4XtsWg)
 - [Source code](https://github.com/X4MASTER/github-updater)
 - [Report a bug](https://github.com/X4MASTER/github-updater/issues)
 
@@ -37,4 +38,4 @@ Only add repos you trust. Their releases run as code on your device.
 ## Releasing a new version of the updater
 1. Raise `version` in `mod.json`
 2. Commit and push
-3. Push a matching tag: `git tag v1.3.3 && git push origin v1.3.3`
+3. Push a matching tag: `git tag v1.3.6 && git push origin v1.3.6`

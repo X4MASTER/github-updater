@@ -1,5 +1,15 @@
 # Changelog
 
+## v1.3.5
+- Original logo
+
+## v1.3.4
+- Transparent logo that shows on dark backgrounds
+
+## v1.3.3
+- New logo
+- Discord server link
+
 ## v1.3.2
 - Round GD-style buttons
 - Release tags containing "build" now work
