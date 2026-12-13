@@ -38,4 +38,4 @@ Only add repos you trust. Their releases run as code on your device.
 ## Releasing a new version of the updater
 1. Raise `version` in `mod.json`
 2. Commit and push
-3. Push a matching tag: `git tag v1.4.0 && git push origin v1.4.0`
+3. Push a matching tag: `git tag v1.4.1 && git push origin v1.4.1`

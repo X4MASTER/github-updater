@@ -1,5 +1,8 @@
 # Changelog
 
+## v1.4.0
+- Updated logo
+
 ## v1.3.9
 - Geode-style update popup with formatted release notes
 - Notifications no longer pile up
