@@ -6,7 +6,7 @@
     },
     "id": "x4master.github-updater",
     "name": "GitHub Updater",
-    "version": "v1.4.1",
+    "version": "v1.5.0",
     "developer": "X4MASTER",
     "description": "Keeps your mods up to date straight from GitHub releases.",
     "settings": {
@@ -41,6 +41,24 @@
             "name": "Install missing mods",
             "description": "Offer mods on your list that are not installed",
             "default": true
+        },
+        "auto-update": {
+            "type": "string",
+            "name": "Auto-update",
+            "description": "Mod IDs to update without asking, separated by commas",
+            "default": ""
+        },
+        "pause": {
+            "type": "bool",
+            "name": "Pause auto checks",
+            "description": "Use on mobile data. Check now still works",
+            "default": false
+        },
+        "token": {
+            "type": "string",
+            "name": "GitHub token",
+            "description": "Only for private repos. Use a read-only token and never share it",
+            "default": ""
         }
     },
     "tags": [

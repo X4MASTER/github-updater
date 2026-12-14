@@ -1,5 +1,12 @@
 # Changelog
 
+## v1.5.0
+- Add a mod from a copied GitHub link
+- Mod logos in the update popup
+- Skips releases that don't fit your GD or Geode version
+- Missing dependency warning
+- Auto-update list, update history, private repos and pausing
+
 ## v1.4.1
 - Shows mod names instead of IDs
 

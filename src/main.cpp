@@ -9,7 +9,9 @@
 #include <Geode/ui/MDPopup.hpp>
 #include <Geode/ui/GeodeUI.hpp>
 #include <Geode/ui/BasedButtonSprite.hpp>
+#include <Geode/utils/general.hpp>
 #include <algorithm>
+#include <functional>
 #include <atomic>
 #include <deque>
 #include <map>
@@ -36,6 +38,20 @@ static Ref<Notification> s_note;
 static bool s_checkFailed = false;
 static std::map<std::string, std::string> s_names; // id -> name from the repo
 
+static std::map<std::string, Ref<CCTexture2D>> s_logos;
+
+static std::string token() { return Mod::get()->getSettingValue<std::string>("token"); }
+
+static bool listed(char const* setting, std::string const& id) {
+    std::stringstream list(Mod::get()->getSettingValue<std::string>(setting));
+    std::string entry;
+    while (std::getline(list, entry, ',')) {
+        std::erase(entry, ' ');
+        if (entry == id) return true;
+    }
+    return false;
+}
+
 // Name from the repo's mod.json, then the installed mod, then the id
 static std::string displayName(std::string const& id) {
     if (s_names.contains(id)) return s_names[id];
@@ -53,6 +69,7 @@ static void notify(std::string const& text) {
 static web::WebRequest request() {
     web::WebRequest req;
     req.userAgent("geode-github-updater");
+    if (!token().empty()) req.header("Authorization", "Bearer " + token());
     return req;
 }
 
@@ -112,6 +129,9 @@ static void downloadNext() {
     s_spinner->show();
 
     auto req = request();
+    if (update.url.find("api.github.com") != std::string::npos) {
+        req.header("Accept", "application/octet-stream");
+    }
     req.onProgress([](web::WebProgress const& p) {
         // Runs off the main thread, so only store the number
         s_percent = static_cast<int>(fraction(p.downloadProgress()));
@@ -127,6 +147,9 @@ static void downloadNext() {
             s_installed.insert(id);
             s_updates.erase(id);
             s_needRestart = true;
+            auto history = "- " + displayName(id) + " " + tag + "\n" +
+                Mod::get()->getSavedValue<std::string>("history");
+            Mod::get()->setSavedValue<std::string>("history", history.substr(0, 2000));
         } else {
             FLAlertLayer::create(
                 "Update failed", (displayName(id) + ": " + error).c_str(), "OK"
@@ -169,10 +192,13 @@ static void present() {
 
     std::vector<std::string> fresh;
     for (auto const& [id, update] : s_updates) {
-        if (s_prompted.insert(id + "|" + update.tag).second) fresh.push_back(id);
+        if (!s_prompted.insert(id + "|" + update.tag).second) continue;
+        if (listed("auto-update", id)) install(id);
+        else fresh.push_back(id);
     }
 
     if (fresh.empty()) {
+        if (!s_current.empty()) return;
         bool none = s_target.empty() ? s_updates.empty() : !s_updates.contains(s_target);
         if (s_manual && none && !s_checkFailed) notify("No new updates found");
         return;
@@ -184,33 +210,130 @@ static void present() {
         text += "# " + displayName(id) + "\n**" + update.tag + "**\n\n" + update.notes + "\n\n";
     }
 
-    MDPopup::create(
-        "Update available", text,
+    auto title = fresh.size() == 1 ? displayName(fresh[0]) : std::string("Updates available");
+    auto popup = MDPopup::create(
+        title.c_str(), text,
         "Later", fresh.size() == 1 ? "Update" : "Update all",
         [fresh](bool yes) {
             if (yes) for (auto const& id : fresh) install(id);
         }
-    )->show();
+    );
+
+    // Logos sit beside the title at the top right
+    auto size = popup->m_mainLayer->getContentSize();
+    float x = size.width - 24.f;
+    for (auto const& id : fresh) {
+        if (!s_logos.contains(id) || x < size.width - 90.f) continue;
+        auto logo = CCSprite::createWithTexture(s_logos[id]);
+        logo->setScale(28.f / std::max(1.f, logo->getContentSize().width));
+        logo->setPosition({ x, size.height - 22.f });
+        popup->m_mainLayer->addChild(logo, 20);
+        x -= 32.f;
+    }
+    popup->show();
 }
 
-// Reads "name" from mod.json at the release tag (repo root, then mod/)
-static void fetchName(std::string id, std::string repo, std::string tag, std::string file) {
+using Done = std::function<void(web::WebResponse&)>;
+
+// Looks for a repo file at the root, then in mod/
+static void fetchFile(std::string repo, std::string ref, std::string file, Done done, bool sub = false) {
+    auto url = "https://raw.githubusercontent.com/" + repo + "/" + ref + (sub ? "/mod/" : "/") + file;
+    async::spawn(request().get(url), [=](web::WebResponse res) {
+        if (!res.ok() && !sub) return fetchFile(repo, ref, file, done, true);
+        done(res);
+    });
+}
+
+// Returns why this release can't run here, or an empty string
+static std::string incompatible(matjson::Value& data) {
+#ifdef GEODE_IS_WINDOWS
+    char const* platform = "win";
+#else
+    char const* platform = "android";
+#endif
+    auto gd = data["gd"].asString().unwrapOr("");
+    if (gd.empty()) gd = data["gd"][platform].asString().unwrapOr("");
+    if (gd != "*" && gd != GEODE_GD_VERSION_STRING) return "does not support your GD version";
+
+    auto needed = VersionInfo::parse(data["geode"].asString().unwrapOr(""));
+    if (needed && needed.unwrap() > Loader::get()->getVersion()) return "needs a newer Geode";
+    return "";
+}
+
+static void fetchInfo(std::string id, std::string repo, std::string tag) {
     ++s_pending;
-    auto url = "https://raw.githubusercontent.com/" + repo + "/" + tag + "/" + file;
-    async::spawn(request().get(url), [id, repo, tag, file](web::WebResponse res) {
-        bool found = false;
-        if (res.ok()) {
-            if (auto json = res.json()) {
-                auto data = json.unwrap();
-                auto name = data["name"].asString().unwrapOr("");
-                if (!name.empty() && data["id"].asString().unwrapOr("") == id) {
-                    s_names[id] = name;
-                    found = true;
+    fetchFile(repo, tag, "mod.json", [id](web::WebResponse& res) {
+        auto json = res.json();
+        if (res.ok() && json) {
+            auto data = json.unwrap();
+            auto name = data["name"].asString().unwrapOr("");
+            if (!name.empty()) s_names[id] = name;
+
+            auto problem = incompatible(data);
+            if (!problem.empty()) {
+                if (s_manual) notify(displayName(id) + " " + problem);
+                s_updates.erase(id);
+            } else {
+                for (auto& dep : data["dependencies"]) {
+                    auto key = std::string(dep.getKey().value_or(""));
+                    if (key.empty() || !dep["required"].asBool().unwrapOr(true)) continue;
+                    if (!Loader::get()->getInstalledMod(key) && s_updates.contains(id)) {
+                        s_updates[id].notes += "\n\n**Missing dependency:** " + key;
+                    }
                 }
             }
         }
-        if (!found && file == "mod.json") fetchName(id, repo, tag, "mod/mod.json");
         if (--s_pending == 0) present();
+    });
+
+    ++s_pending;
+    fetchFile(repo, tag, "logo.png", [id](web::WebResponse& res) {
+        if (res.ok()) {
+            auto const& data = res.data();
+            auto image = new CCImage();
+            if (image->initWithImageData(const_cast<uint8_t*>(data.data()), data.size())) {
+                auto texture = new CCTexture2D();
+                if (texture->initWithImage(image)) s_logos[id] = texture;
+                texture->release();
+            }
+            image->release();
+        }
+        if (--s_pending == 0) present();
+    });
+}
+
+// Adds the repo behind a copied GitHub link
+static void addFromClipboard() {
+    auto link = std::string(utils::clipboard::read());
+    auto at = link.find("github.com/");
+    if (at == std::string::npos) return notify("Copy a GitHub link first");
+
+    std::stringstream path(link.substr(at + 11));
+    std::string owner, name;
+    std::getline(path, owner, '/');
+    std::getline(path, name, '/');
+    name = name.substr(0, name.find_first_of("?# \n"));
+    if (name.ends_with(".git")) name.erase(name.size() - 4);
+    if (owner.empty() || name.empty()) return notify("That link has no repo");
+
+    auto repo = owner + "/" + name;
+    fetchFile(repo, "HEAD", "mod.json", [repo](web::WebResponse& res) {
+        auto json = res.json();
+        if (!res.ok() || !json) return notify("No mod.json found in " + repo);
+        auto id = json.unwrap()["id"].asString().unwrapOr("");
+        if (id.empty() || id.find_first_of(",= ") != std::string::npos) return notify("Bad mod ID");
+
+        createQuickPopup(
+            "Add mod?", id + " from " + repo + ". Only add repos you trust.",
+            "Cancel", "Add",
+            [id, repo](auto, bool yes) {
+                if (!yes) return;
+                auto list = Mod::get()->getSettingValue<std::string>("extra-mods");
+                if (!list.empty()) list += ", ";
+                Mod::get()->setSettingValue<std::string>("extra-mods", list + id + "=" + repo);
+                notify("Added " + id);
+            }
+        );
     });
 }
 
@@ -257,9 +380,9 @@ static void handle(std::string const& id, std::string const& repo, bool beta, we
     auto notes = json["body"].asString().unwrapOr("");
     for (auto& asset : json["assets"]) {
         if (asset["name"].asString().unwrapOr("") != id + ".geode") continue;
-        auto url = asset["browser_download_url"].asString().unwrapOr("");
+        auto url = asset[token().empty() ? "browser_download_url" : "url"].asString().unwrapOr("");
         s_updates[id] = { url, tag, notes };
-        fetchName(id, repo, tag, "mod.json");
+        fetchInfo(id, repo, tag);
         return;
     }
 }
@@ -306,7 +429,7 @@ static bool busy() {
 }
 
 static void checkAll(bool manual = false) {
-    if (busy()) return;
+    if (busy() || (!manual && Mod::get()->getSettingValue<bool>("pause"))) return;
     s_manual = manual;
     s_checkFailed = false;
     s_target.clear();
@@ -357,6 +480,14 @@ $on_mod(Loaded) {
         if (targets().contains(id)) {
             addButton(menu, "check.png"_spr, [id] { checkOne(id); });
         }
+        if (id == Mod::get()->getID()) {
+            addButton(menu, "add.png"_spr, [] { addFromClipboard(); });
+            addButton(menu, "history.png"_spr, [] {
+                auto log = Mod::get()->getSavedValue<std::string>("history");
+                if (log.empty()) log = "Nothing updated yet.";
+                MDPopup::create("Update history", log, "OK")->show();
+            });
+        }
         if (s_updates.contains(id)) {
             addButton(menu, "update.png"_spr, [id] { install(id); });
             addButton(menu, "skip.png"_spr, [id] { if (s_updates.contains(id)) skip(id); });
@@ -369,7 +500,7 @@ $on_mod(Loaded) {
         auto size = popup->m_mainLayer->getContentSize();
         menu->ignoreAnchorPointForPosition(false);
         menu->setAnchorPoint({ .5f, 0.f });
-        menu->setContentSize({ 36.f, 160.f });
+        menu->setContentSize({ 36.f, 230.f });
         menu->setPosition({ size.width + 26.f, 0.f });
         menu->setLayout(ColumnLayout::create()->setGap(6.f)->setAxisAlignment(AxisAlignment::Start));
         menu->updateLayout();

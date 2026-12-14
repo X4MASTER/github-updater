@@ -12,6 +12,9 @@ Keep your mods up to date **straight from GitHub releases**, without waiting on 
 - **Update** button on the mod's page in Geode
 - Restart button after installing
 - Updates itself
+- Add a mod by copying its GitHub link
+- Compatibility and dependency checks
+- Auto-update, history, private repos and pausing
 - Release notes, **Update all** and download progress
 - **Skip**, **Rollback** and **Check now** buttons on mod pages
 - Optional beta updates and installing missing mods
@@ -38,4 +41,4 @@ Only add repos you trust. Their releases run as code on your device.
 ## Releasing a new version of the updater
 1. Raise `version` in `mod.json`
 2. Commit and push
-3. Push a matching tag: `git tag v1.4.2 && git push origin v1.4.2`
+3. Push a matching tag: `git tag v1.5.1 && git push origin v1.5.1`
