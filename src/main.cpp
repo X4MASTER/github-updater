@@ -59,8 +59,19 @@ static std::string displayName(std::string const& id) {
     return id;
 }
 
+static std::deque<std::string> s_log; // recent events for the debug export
+static std::map<std::string, std::string> s_changes;
+static std::set<std::string> s_downgrade;
+static async::TaskHolder<web::WebResponse> s_task;
+
+static void logEvent(std::string const& text) {
+    s_log.push_back(text);
+    if (s_log.size() > 30) s_log.pop_front();
+}
+
 // Reuse the notification on screen so they never pile up
 static void notify(std::string const& text) {
+    logEvent(text);
     if (s_note && s_note->getParent()) return s_note->setString(text);
     s_note = Notification::create(text, NotificationIcon::Info, 1.5f);
     s_note->show();
@@ -137,12 +148,13 @@ static void downloadNext() {
         s_percent = static_cast<int>(fraction(p.downloadProgress()));
     });
 
-    async::spawn(req.get(update.url), [id, tag = update.tag](web::WebResponse res) {
+    s_task.spawn(req.get(update.url), [id, tag = update.tag](web::WebResponse res) {
         s_spinner->hide();
         s_spinner = nullptr;
         s_current.clear();
 
         auto error = save(id, tag, res);
+        logEvent(id + " " + tag + ": " + (error.empty() ? "installed" : error));
         if (error.empty()) {
             s_installed.insert(id);
             s_updates.erase(id);
@@ -163,6 +175,17 @@ static void install(std::string const& id) {
     if (!s_updates.contains(id) || s_current == id) return;
     if (std::find(s_queue.begin(), s_queue.end(), id) != s_queue.end()) return;
     s_queue.push_back(id);
+    downloadNext();
+}
+
+static void cancelDownload() {
+    if (s_current.empty()) return;
+    s_task.cancel();
+    if (s_spinner) s_spinner->hide();
+    s_spinner = nullptr;
+    s_current.clear();
+    s_queue.clear();
+    notify("Download cancelled");
     downloadNext();
 }
 
@@ -193,7 +216,7 @@ static void present() {
     std::vector<std::string> fresh;
     for (auto const& [id, update] : s_updates) {
         if (!s_prompted.insert(id + "|" + update.tag).second) continue;
-        if (listed("auto-update", id)) install(id);
+        if (listed("auto-update", id) && !s_downgrade.contains(id)) install(id);
         else fresh.push_back(id);
     }
 
@@ -208,6 +231,7 @@ static void present() {
     for (auto const& id : fresh) {
         auto const& update = s_updates[id];
         text += "# " + displayName(id) + "\n**" + update.tag + "**\n\n" + update.notes + "\n\n";
+        if (s_changes.contains(id)) text += "# Changes since yours\n" + s_changes[id] + "\n\n";
     }
 
     auto title = fresh.size() == 1 ? displayName(fresh[0]) : std::string("Updates available");
@@ -286,6 +310,25 @@ static void fetchInfo(std::string id, std::string repo, std::string tag) {
         if (--s_pending == 0) present();
     });
 
+    s_changes.erase(id);
+    auto mod = Loader::get()->getInstalledMod(id);
+    if (mod && !s_downgrade.contains(id)) {
+        auto have = mod->getVersion().toNonVString();
+        ++s_pending;
+        fetchFile(repo, tag, "changelog.md", [id, have](web::WebResponse& res) {
+            if (res.ok()) {
+                auto text = res.string().unwrapOr("");
+                auto end = text.find("## v" + have);
+                if (end == std::string::npos) end = text.find("## " + have);
+                auto start = text.find("## ");
+                if (end != std::string::npos && start < end) {
+                    s_changes[id] = text.substr(start, std::min<size_t>(end - start, 4000));
+                }
+            }
+            if (--s_pending == 0) present();
+        });
+    }
+
     ++s_pending;
     fetchFile(repo, tag, "logo.png", [id](web::WebResponse& res) {
         if (res.ok()) {
@@ -351,6 +394,7 @@ static void handle(std::string const& id, std::string const& repo, bool beta, we
     if (!res.ok()) {
         s_checkFailed = true;
         if (s_manual) notify("Could not check " + displayName(id) + " (error " + std::to_string(res.code()) + ")");
+        logEvent(id + ": check failed " + std::to_string(res.code()));
         return log::warn("Check failed for {}", id);
     }
     auto parsed = res.json();
@@ -374,13 +418,23 @@ static void handle(std::string const& id, std::string const& repo, bool beta, we
     if (!latest) return log::warn("Bad tag '{}' for {}", tag, id);
     auto version = latest.unwrap();
     auto mod = Loader::get()->getInstalledMod(id);
-    if (mod && !(version > mod->getVersion())) return;
+    s_downgrade.erase(id);
+    bool older = false;
+    if (mod && !(version > mod->getVersion())) {
+        // Only offer an older release when you check that mod by hand
+        older = mod->getVersion() > version && s_manual && s_target == id;
+        if (!older) return;
+    }
     if (Mod::get()->getSavedValue<std::string>("skip-" + id) == tag) return;
 
     auto notes = json["body"].asString().unwrapOr("");
     for (auto& asset : json["assets"]) {
         if (asset["name"].asString().unwrapOr("") != id + ".geode") continue;
         auto url = asset[token().empty() ? "browser_download_url" : "url"].asString().unwrapOr("");
+        if (older) {
+            s_downgrade.insert(id);
+            notes = "**Warning: this is older than your installed version.**\n\n" + notes;
+        }
         s_updates[id] = { url, tag, notes };
         fetchInfo(id, repo, tag);
         return;
@@ -390,6 +444,8 @@ static void handle(std::string const& id, std::string const& repo, bool beta, we
 static void check(std::string id, std::string repo) {
     if (s_installed.contains(id)) return;
     bool installed = Loader::get()->getInstalledMod(id) != nullptr;
+    bool disabled = installed && !Loader::get()->getLoadedMod(id);
+    if (disabled && !Mod::get()->getSettingValue<bool>("check-disabled")) return;
     if (!installed && !Mod::get()->getSettingValue<bool>("install-missing")) return;
 
     bool beta = Mod::get()->getSettingValue<bool>("beta");
@@ -467,6 +523,21 @@ static void addButton(CCMenu* menu, char const* frame, F action) {
     menu->addChild(button);
 }
 
+// Copies a report to the clipboard. The token is never included
+static void exportLog() {
+    std::string out = "GitHub Updater " + Mod::get()->getVersion().toVString() +
+        "\nGeode " + Loader::get()->getVersion().toVString() +
+        "\nGD " + GEODE_GD_VERSION_STRING + "\n\nMods:\n";
+    for (auto const& [id, repo] : targets()) {
+        auto mod = Loader::get()->getInstalledMod(id);
+        out += id + " = " + repo + " " + (mod ? mod->getVersion().toVString() : "not installed") + "\n";
+    }
+    out += "\nEvents:\n";
+    for (auto const& line : s_log) out += line + "\n";
+    utils::clipboard::write(out);
+    notify("Debug log copied");
+}
+
 $on_mod(Loaded) {
     ModPopupUIEvent().listen([](FLAlertLayer* popup, std::string_view modID, std::optional<Mod*>) {
         std::string id(modID);
@@ -480,7 +551,11 @@ $on_mod(Loaded) {
         if (targets().contains(id)) {
             addButton(menu, "check.png"_spr, [id] { checkOne(id); });
         }
+        if (!s_current.empty() && (id == s_current || id == Mod::get()->getID())) {
+            addButton(menu, "cancel.png"_spr, [] { cancelDownload(); });
+        }
         if (id == Mod::get()->getID()) {
+            addButton(menu, "log.png"_spr, [] { exportLog(); });
             addButton(menu, "add.png"_spr, [] { addFromClipboard(); });
             addButton(menu, "history.png"_spr, [] {
                 auto log = Mod::get()->getSavedValue<std::string>("history");

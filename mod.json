@@ -6,7 +6,7 @@
     },
     "id": "x4master.github-updater",
     "name": "GitHub Updater",
-    "version": "v1.5.0",
+    "version": "v1.6.0",
     "developer": "X4MASTER",
     "description": "Keeps your mods up to date straight from GitHub releases.",
     "settings": {
@@ -59,6 +59,12 @@
             "name": "GitHub token",
             "description": "Only for private repos. Use a read-only token and never share it",
             "default": ""
+        },
+        "check-disabled": {
+            "type": "bool",
+            "name": "Check disabled mods",
+            "description": "Also look for updates for mods you turned off",
+            "default": true
         }
     },
     "tags": [

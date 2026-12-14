@@ -1,5 +1,15 @@
 # Changelog
 
+## v1.6.0
+- Cancel downloads
+- Full changelog since your version
+- Downgrade warning
+- Option to skip disabled mods
+- Debug log export
+
+## v1.5.1
+- Rewritten description and README
+
 ## v1.5.0
 - Add a mod from a copied GitHub link
 - Mod logos in the update popup

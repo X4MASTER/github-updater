@@ -1,30 +1,34 @@
 # GitHub Updater
 
-**Warning:** this mod was made with the help of AI (Claude by Anthropic). Expect bugs and use it at your own risk.
+<cy>Update your mods the moment you release them.</c> No index, no waiting: it grabs new versions <cg>straight from GitHub</c>.
 
-Keep your mods up to date **straight from GitHub releases**, without waiting on the Geode index.
+**Warning:** made with the help of AI (Claude by Anthropic). Expect bugs and use it at your own risk.
 
-## Features
-- Checks when you open the game, then every 5 minutes (configurable)
-- Never interrupts you during a level
-- Asks before installing anything
-- **Update** button on the mod's page in Geode
-- Restart button after installing
-- Updates itself
-- Add a mod by copying its GitHub link
-- Compatibility and dependency checks
-- Auto-update, history, private repos and pausing
-- Release notes, **Update all** and download progress
-- **Skip**, **Rollback** and **Check now** buttons on mod pages
-- Optional beta updates and installing missing mods
+## Quick start
+1. Copy a repo's **GitHub link**
+2. Open this mod's page and tap **+**
+3. That's it. You'll be asked when an update is out
 
-## Settings
-- **Level Replays**: turn its updates on or off
-- **Other mods**: `mod.id=user/repo`, separated by commas
-- **Check every (minutes)**: from 1 to 60
+## Buttons
+On the right of a mod's page. Each shows only when it can be used.
 
-## Stay safe
-Only add repos you trust. Their releases run as code on your device.
+- **Circle arrow**: check now
+- **Down arrow**: install the update
+- **X**: skip this version
+- **Undo arrow**: go back to the previous version
+- **+**: add a mod from a copied link (this page only)
+- **Clock**: update history (this page only)
+- **Square**: cancel a download
+- **Lines**: copy a debug log (this page only)
+
+## Good to know
+- Checks on startup, then every few minutes. <cg>Never pops up during a level</c>
+- Skips releases made for another GD or newer Geode version
+- Auto-update, pausing and private repos are in settings
+- Restart GD after updating
+
+## <cr>Stay safe</c>
+A mod can run **any code** on your device. Only add repos you trust.
 
 ## Links
 - [Discord server](https://discord.gg/88MY4XtsWg)

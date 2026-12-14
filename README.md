@@ -1,44 +1,44 @@
 # GitHub Updater
 
+**Update your Geode mods straight from GitHub releases.** No index, no waiting.
+
+For Geometry Dash 2.2091 on Android and Windows.
+
 > [!WARNING]
 > This mod was made with the help of AI (Claude by Anthropic). Expect bugs and use it at your own risk.
 
-Keep your mods up to date **straight from GitHub releases**, without waiting on the Geode index.
-
 ## Features
-- Checks when you open the game, then every 5 minutes (configurable)
-- Never interrupts you during a level
-- Asks before installing anything
-- **Update** button on the mod's page in Geode
-- Restart button after installing
-- Updates itself
-- Add a mod by copying its GitHub link
-- Compatibility and dependency checks
-- Auto-update, history, private repos and pausing
-- Release notes, **Update all** and download progress
-- **Skip**, **Rollback** and **Check now** buttons on mod pages
-- Optional beta updates and installing missing mods
+- **Easy adding:** copy a GitHub link and tap **+**
+- **Update your way:** ask first, update all, auto-update or skip a version
+- **Safety net:** rollback, compatibility checks and dependency warnings
+- **Stays out of the way:** no popups during levels, and checks can be paused
+- **The extras:** release notes, mod logos, history, beta releases and private repos
+- **Updates itself**
 
-## Settings
-- **Level Replays**: turn its updates on or off
-- **Other mods**: `mod.id=user/repo`, separated by commas
-- **Check every (minutes)**: from 1 to 60
+## Install
+1. Download the `.geode` file from the [latest release](https://github.com/X4MASTER/github-updater/releases/latest)
+2. Put it in your Geode `mods` folder
+3. Restart Geometry Dash
 
-## Stay safe
-Only add repos you trust. Their releases run as code on your device.
+## Make your mod work with it
+| Needed | Example |
+| --- | --- |
+| Release tag matching the version in `mod.json` | `v1.0.1` |
+| Release file named after the mod ID | `yourname.coolmod.geode` |
+| `mod.json` at the repo root or in `mod/` | |
+| `logo.png` in the same places (optional) | |
 
-## Links
-- [Discord server](https://discord.gg/88MY4XtsWg)
-- [Source code](https://github.com/X4MASTER/github-updater)
-- [Report a bug](https://github.com/X4MASTER/github-updater/issues)
+Private repos need a read-only GitHub token in the mod's settings. It is stored as plain text on your device.
 
-## Adding your own mod
-- The GitHub repo must be public
-- The release tag must match the version in `mod.json` (such as `v1.0.1`)
-- The release needs a file named `<mod id>.geode`
-- GitHub limits anonymous checks to 60 per hour, so use a longer interval with many mods
+> [!CAUTION]
+> A mod can run any code on your device. Only add repos you trust.
+
+GitHub limits checks without a token to 60 per hour. With many mods, use a longer check interval.
 
 ## Releasing a new version of the updater
 1. Raise `version` in `mod.json`
 2. Commit and push
-3. Push a matching tag: `git tag v1.5.1 && git push origin v1.5.1`
+3. Push a matching tag: `git tag v1.6.1 && git push origin v1.6.1`
+
+## Links
+[Discord](https://discord.gg/88MY4XtsWg) · [Report a bug](https://github.com/X4MASTER/github-updater/issues) · [Changelog](changelog.md)
