@@ -38,7 +38,7 @@ GitHub limits checks without a token to 60 per hour. With many mods, use a longe
 ## Releasing a new version of the updater
 1. Raise `version` in `mod.json`
 2. Commit and push
-3. Push a matching tag: `git tag v1.6.1 && git push origin v1.6.1`
+3. Push a matching tag: `git tag v1.8.1 && git push origin v1.8.1`
 
 ## Links
 [Discord](https://discord.gg/88MY4XtsWg) · [Report a bug](https://github.com/X4MASTER/github-updater/issues) · [Changelog](changelog.md)

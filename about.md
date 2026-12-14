@@ -15,9 +15,11 @@ On the right of a mod's page. Each shows only when it can be used.
 - **Circle arrow**: check now
 - **Down arrow**: install the update
 - **X**: skip this version
+- **Check mark**: bring back a skipped version
 - **Undo arrow**: go back to the previous version
 - **+**: add a mod from a copied link (this page only)
 - **Clock**: update history (this page only)
+- **Dotted list**: your mods, with status and on/off switches (this page only)
 - **Square**: cancel a download
 - **Lines**: copy a debug log (this page only)
 

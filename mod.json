@@ -6,10 +6,14 @@
     },
     "id": "x4master.github-updater",
     "name": "GitHub Updater",
-    "version": "v1.6.0",
+    "version": "v1.8.0",
     "developer": "X4MASTER",
     "description": "Keeps your mods up to date straight from GitHub releases.",
     "settings": {
+        "title-your": {
+            "type": "title",
+            "name": "Your mods"
+        },
         "level-replays": {
             "type": "bool",
             "name": "Level Replays",
@@ -22,6 +26,28 @@
             "description": "Optional. mod.id=user/repo, separated by commas",
             "default": ""
         },
+        "auto-update": {
+            "type": "string",
+            "name": "Auto-update",
+            "description": "Mod IDs to update without asking, separated by commas",
+            "default": ""
+        },
+        "install-missing": {
+            "type": "bool",
+            "name": "Install missing mods",
+            "description": "Offer mods on your list that are not installed",
+            "default": true
+        },
+        "check-disabled": {
+            "type": "bool",
+            "name": "Check disabled mods",
+            "description": "Also look for updates for mods you turned off",
+            "default": true
+        },
+        "title-checking": {
+            "type": "title",
+            "name": "Checking"
+        },
         "check-interval": {
             "type": "int",
             "name": "Check every (minutes)",
@@ -30,41 +56,27 @@
             "min": 1,
             "max": 60
         },
-        "beta": {
-            "type": "bool",
-            "name": "Beta updates",
-            "description": "Also offer GitHub pre-releases",
-            "default": false
-        },
-        "install-missing": {
-            "type": "bool",
-            "name": "Install missing mods",
-            "description": "Offer mods on your list that are not installed",
-            "default": true
-        },
-        "auto-update": {
-            "type": "string",
-            "name": "Auto-update",
-            "description": "Mod IDs to update without asking, separated by commas",
-            "default": ""
-        },
         "pause": {
             "type": "bool",
             "name": "Pause auto checks",
             "description": "Use on mobile data. Check now still works",
             "default": false
         },
+        "beta": {
+            "type": "bool",
+            "name": "Beta updates",
+            "description": "Also offer GitHub pre-releases",
+            "default": false
+        },
+        "title-private": {
+            "type": "title",
+            "name": "Private repos"
+        },
         "token": {
             "type": "string",
             "name": "GitHub token",
             "description": "Only for private repos. Use a read-only token and never share it",
             "default": ""
-        },
-        "check-disabled": {
-            "type": "bool",
-            "name": "Check disabled mods",
-            "description": "Also look for updates for mods you turned off",
-            "default": true
         }
     },
     "tags": [

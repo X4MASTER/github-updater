@@ -18,6 +18,8 @@
 #include <set>
 #include <sstream>
 
+#include "Updater.hpp"
+
 using namespace geode::prelude;
 
 struct Update { std::string url, tag, notes; };
@@ -53,7 +55,7 @@ static bool listed(char const* setting, std::string const& id) {
 }
 
 // Name from the repo's mod.json, then the installed mod, then the id
-static std::string displayName(std::string const& id) {
+std::string displayName(std::string const& id) {
     if (s_names.contains(id)) return s_names[id];
     if (auto mod = Loader::get()->getInstalledMod(id)) return std::string(mod->getName());
     return id;
@@ -63,6 +65,10 @@ static std::deque<std::string> s_log; // recent events for the debug export
 static std::map<std::string, std::string> s_changes;
 static std::set<std::string> s_downgrade;
 static async::TaskHolder<web::WebResponse> s_task;
+
+static Ref<CCMenu> s_pageMenu; // buttons on the open mod page
+static std::string s_pageId;
+static void refreshPage();
 
 static void logEvent(std::string const& text) {
     s_log.push_back(text);
@@ -138,6 +144,7 @@ static void downloadNext() {
     s_shown = -1;
     s_spinner = Notification::create("Downloading " + displayName(id), NotificationIcon::Loading, 0.f);
     s_spinner->show();
+    refreshPage();
 
     auto req = request();
     if (update.url.find("api.github.com") != std::string::npos) {
@@ -152,6 +159,7 @@ static void downloadNext() {
         s_spinner->hide();
         s_spinner = nullptr;
         s_current.clear();
+        refreshPage();
 
         auto error = save(id, tag, res);
         logEvent(id + " " + tag + ": " + (error.empty() ? "installed" : error));
@@ -180,6 +188,7 @@ static void install(std::string const& id) {
 
 static void cancelDownload() {
     if (s_current.empty()) return;
+    refreshPage();
     s_task.cancel();
     if (s_spinner) s_spinner->hide();
     s_spinner = nullptr;
@@ -192,6 +201,8 @@ static void cancelDownload() {
 static void skip(std::string const& id) {
     Mod::get()->setSavedValue<std::string>("skip-" + id, s_updates[id].tag);
     s_updates.erase(id);
+    (void)Mod::get()->saveData(); // keep it even if GD is closed by force
+    refreshPage();
     notify("Skipped this version");
 }
 
@@ -206,11 +217,14 @@ static void rollback(std::string const& id) {
     Mod::get()->setSavedValue<std::string>("skip-" + id, from);
     Mod::get()->setSavedValue<bool>("backup-" + id, false);
     s_installed.insert(id);
+    (void)Mod::get()->saveData();
+    refreshPage();
     notify("Old version restored. Restart GD.");
 }
 
 // Shows one popup for everything the last check found
 static void present() {
+    refreshPage();
     if (PlayLayer::get()) return;
 
     std::vector<std::string> fresh;
@@ -230,7 +244,8 @@ static void present() {
     std::string text;
     for (auto const& id : fresh) {
         auto const& update = s_updates[id];
-        text += "# " + displayName(id) + "\n**" + update.tag + "**\n\n" + update.notes + "\n\n";
+        if (fresh.size() > 1) text += "# " + displayName(id) + "\n";
+        text += "**" + update.tag + "**\n\n" + update.notes + "\n\n";
         if (s_changes.contains(id)) text += "# Changes since yours\n" + s_changes[id] + "\n\n";
     }
 
@@ -243,16 +258,19 @@ static void present() {
         }
     );
 
-    // Logos sit beside the title at the top right
+    // Logos sit just left of the title
     auto size = popup->m_mainLayer->getContentSize();
-    float x = size.width - 24.f;
+    auto label = CCLabelBMFont::create(title.c_str(), "goldFont.fnt");
+    float x = size.width / 2 - label->getContentSize().width * .36f - 18.f;
+    int shown = 0;
     for (auto const& id : fresh) {
-        if (!s_logos.contains(id) || x < size.width - 90.f) continue;
+        if (!s_logos.contains(id) || shown == 2) continue;
         auto logo = CCSprite::createWithTexture(s_logos[id]);
-        logo->setScale(28.f / std::max(1.f, logo->getContentSize().width));
-        logo->setPosition({ x, size.height - 22.f });
+        logo->setScale(24.f / std::max(1.f, logo->getContentSize().width));
+        logo->setPosition({ x, size.height - 26.f });
         popup->m_mainLayer->addChild(logo, 20);
-        x -= 32.f;
+        x -= 28.f;
+        ++shown;
     }
     popup->show();
 }
@@ -442,7 +460,7 @@ static void handle(std::string const& id, std::string const& repo, bool beta, we
 }
 
 static void check(std::string id, std::string repo) {
-    if (s_installed.contains(id)) return;
+    if (s_installed.contains(id) || Mod::get()->getSavedValue<bool>("off-" + id)) return;
     bool installed = Loader::get()->getInstalledMod(id) != nullptr;
     bool disabled = installed && !Loader::get()->getLoadedMod(id);
     if (disabled && !Mod::get()->getSettingValue<bool>("check-disabled")) return;
@@ -460,7 +478,7 @@ static void check(std::string id, std::string repo) {
 }
 
 // Every mod the updater looks after, with its repo
-static std::map<std::string, std::string> targets() {
+std::map<std::string, std::string> targets() {
     std::map<std::string, std::string> list;
 
     std::string self = SELF_REPO;
@@ -484,6 +502,17 @@ static bool busy() {
     return s_pending > 0 || !s_current.empty() || !s_queue.empty();
 }
 
+// One place that decides what state a mod is in
+std::string statusOf(std::string const& id) {
+    if (Mod::get()->getSavedValue<bool>("off-" + id)) return "Turned off";
+    if (s_current == id) return "Downloading";
+    if (s_installed.contains(id)) return "Restart needed";
+    if (s_updates.contains(id)) return "Update: " + s_updates[id].tag;
+    auto mod = Loader::get()->getInstalledMod(id);
+    if (!mod) return "Not installed";
+    return "Installed " + mod->getVersion().toVString();
+}
+
 static void checkAll(bool manual = false) {
     if (busy() || (!manual && Mod::get()->getSettingValue<bool>("pause"))) return;
     s_manual = manual;
@@ -493,7 +522,7 @@ static void checkAll(bool manual = false) {
     for (auto const& [id, repo] : targets()) check(id, repo);
 }
 
-static void checkOne(std::string const& id) {
+void checkOne(std::string const& id) {
     if (busy()) return;
     if (s_installed.contains(id)) return notify("Restart GD first");
 
@@ -504,9 +533,8 @@ static void checkOne(std::string const& id) {
     s_checkFailed = false;
     s_target = id;
     s_updates.erase(id);
-    // Asking by hand also brings back a skipped version
-    Mod::get()->setSavedValue<std::string>("skip-" + id, "");
     std::erase_if(s_prompted, [&](std::string const& key) { return key.starts_with(id + "|"); });
+    refreshPage();
     notify("Checking " + displayName(id));
     check(id, list[id]);
 }
@@ -538,6 +566,50 @@ static void exportLog() {
     notify("Debug log copied");
 }
 
+static void fillPage(CCMenu* menu, std::string const& id) {
+    if (targets().contains(id)) {
+        addButton(menu, "check.png"_spr, [id] { checkOne(id); });
+    }
+    if (!s_current.empty() && (id == s_current || id == Mod::get()->getID())) {
+        addButton(menu, "cancel.png"_spr, [] { cancelDownload(); });
+    }
+    if (id == Mod::get()->getID()) {
+        addButton(menu, "list.png"_spr, [] { openModList(); });
+        addButton(menu, "log.png"_spr, [] { exportLog(); });
+        addButton(menu, "add.png"_spr, [] { addFromClipboard(); });
+        addButton(menu, "history.png"_spr, [] {
+            auto log = Mod::get()->getSavedValue<std::string>("history");
+            if (log.empty()) log = "Nothing updated yet.";
+            MDPopup::create("Update history", log, "OK")->show();
+        });
+    }
+    if (s_updates.contains(id)) {
+        addButton(menu, "update.png"_spr, [id] { install(id); });
+        addButton(menu, "skip.png"_spr, [id] { if (s_updates.contains(id)) skip(id); });
+    }
+    if (Mod::get()->getSavedValue<bool>("backup-" + id)) {
+        addButton(menu, "rollback.png"_spr, [id] { rollback(id); });
+    }
+    if (!Mod::get()->getSavedValue<std::string>("skip-" + id).empty()) {
+        addButton(menu, "unskip.png"_spr, [id] {
+            Mod::get()->setSavedValue<std::string>("skip-" + id, "");
+            (void)Mod::get()->saveData();
+            checkOne(id);
+        });
+    }
+}
+
+// Redraws the buttons without leaving the page
+static void refreshPage() {
+    // Queued: a button must not be removed while its own tap is running
+    queueInMainThread([] {
+        if (!s_pageMenu || !s_pageMenu->getParent()) return;
+        s_pageMenu->removeAllChildren();
+        fillPage(s_pageMenu, s_pageId);
+        s_pageMenu->updateLayout();
+    });
+}
+
 $on_mod(Loaded) {
     ModPopupUIEvent().listen([](FLAlertLayer* popup, std::string_view modID, std::optional<Mod*>) {
         std::string id(modID);
@@ -548,28 +620,9 @@ $on_mod(Loaded) {
         auto menu = CCMenu::create();
         menu->setID(menuID);
 
-        if (targets().contains(id)) {
-            addButton(menu, "check.png"_spr, [id] { checkOne(id); });
-        }
-        if (!s_current.empty() && (id == s_current || id == Mod::get()->getID())) {
-            addButton(menu, "cancel.png"_spr, [] { cancelDownload(); });
-        }
-        if (id == Mod::get()->getID()) {
-            addButton(menu, "log.png"_spr, [] { exportLog(); });
-            addButton(menu, "add.png"_spr, [] { addFromClipboard(); });
-            addButton(menu, "history.png"_spr, [] {
-                auto log = Mod::get()->getSavedValue<std::string>("history");
-                if (log.empty()) log = "Nothing updated yet.";
-                MDPopup::create("Update history", log, "OK")->show();
-            });
-        }
-        if (s_updates.contains(id)) {
-            addButton(menu, "update.png"_spr, [id] { install(id); });
-            addButton(menu, "skip.png"_spr, [id] { if (s_updates.contains(id)) skip(id); });
-        }
-        if (Mod::get()->getSavedValue<bool>("backup-" + id)) {
-            addButton(menu, "rollback.png"_spr, [id] { rollback(id); });
-        }
+        s_pageMenu = menu;
+        s_pageId = id;
+        fillPage(menu, id);
 
         // A column just outside the right edge, clear of the description
         auto size = popup->m_mainLayer->getContentSize();

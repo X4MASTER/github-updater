@@ -1,5 +1,16 @@
 # Changelog
 
+## v1.8.0
+- My mods screen
+- Turn updates off per mod
+- Code split into more files
+
+## v1.7.0
+- Mod page buttons update instantly
+- Skipped versions stay skipped, with a button to undo
+- Logo sits beside the title
+- Settings grouped into sections
+
 ## v1.6.0
 - Cancel downloads
 - Full changelog since your version
