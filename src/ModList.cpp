@@ -28,7 +28,9 @@ protected:
         this->setTitle("My mods");
 
         m_list = ScrollLayer::create({ 350.f, 200.f });
-        m_list->setPosition({ 15.f, 15.f });
+        m_list->ignoreAnchorPointForPosition(false);
+        m_list->setAnchorPoint({ .5f, .5f });
+        m_list->setPosition({ 190.f, 115.f });
         m_mainLayer->addChild(m_list);
         this->fill();
 
@@ -94,6 +96,16 @@ protected:
             auto checkButton = CCMenuItemExt::createSpriteExtra(check, [id](auto) { checkOne(id); });
             checkButton->setPosition({ 292.f, y });
             menu->addChild(checkButton);
+
+            if (statusOf(id).starts_with("Update:")) {
+                auto icon = CircleButtonSprite::createWithSprite(
+                    "update.png"_spr, 1.f, CircleBaseColor::DarkPurple, CircleBaseSize::Medium
+                );
+                icon->setScale(.65f);
+                auto update = CCMenuItemExt::createSpriteExtra(icon, [id](auto) { installUpdate(id); });
+                update->setPosition({ 216.f, y });
+                menu->addChild(update);
+            }
 
             // Built-in entries have their own setting, only added mods can be removed
             auto extra = Mod::get()->getSettingValue<std::string>("extra-mods");

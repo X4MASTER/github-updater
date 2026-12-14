@@ -1,5 +1,11 @@
 # Changelog
 
+## v1.9.0
+- Fixed the My mods screen layout
+- Manual checks show a notification instead of a popup
+- Debug log moved to settings
+- Matching icon colors
+
 ## v1.8.0
 - My mods screen
 - Turn updates off per mod

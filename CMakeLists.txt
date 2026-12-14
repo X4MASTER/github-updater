@@ -2,7 +2,7 @@ cmake_minimum_required(VERSION 3.21)
 set(CMAKE_CXX_STANDARD 23)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 
-project(GitHubUpdater VERSION 1.8.0)
+project(GitHubUpdater VERSION 1.9.0)
 
 add_library(${PROJECT_NAME} SHARED src/main.cpp src/ModList.cpp)
 

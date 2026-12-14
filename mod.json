@@ -6,7 +6,7 @@
     },
     "id": "x4master.github-updater",
     "name": "GitHub Updater",
-    "version": "v1.8.0",
+    "version": "v1.9.0",
     "developer": "X4MASTER",
     "description": "Keeps your mods up to date straight from GitHub releases.",
     "settings": {
@@ -77,6 +77,16 @@
             "name": "GitHub token",
             "description": "Only for private repos. Use a read-only token and never share it",
             "default": ""
+        },
+        "title-help": {
+            "type": "title",
+            "name": "Help"
+        },
+        "copy-debug-log": {
+            "type": "bool",
+            "name": "Copy debug log",
+            "description": "Turn on and apply to copy the log. It switches itself off",
+            "default": false
         }
     },
     "tags": [

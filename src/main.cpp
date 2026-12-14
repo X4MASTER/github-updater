@@ -227,6 +227,18 @@ static void present() {
     refreshPage();
     if (PlayLayer::get()) return;
 
+    if (s_manual) {
+        for (auto const& [id, update] : s_updates) {
+            if (!s_target.empty() && id != s_target) continue;
+            s_prompted.insert(id + "|" + update.tag);
+            auto what = s_downgrade.contains(id) ? "Older version found: " : "Update found: ";
+            notify(what + displayName(id) + " " + update.tag);
+        }
+        bool none = s_target.empty() ? s_updates.empty() : !s_updates.contains(s_target);
+        if (none && !s_checkFailed) notify("No new updates found");
+        return;
+    }
+
     std::vector<std::string> fresh;
     for (auto const& [id, update] : s_updates) {
         if (!s_prompted.insert(id + "|" + update.tag).second) continue;
@@ -236,8 +248,6 @@ static void present() {
 
     if (fresh.empty()) {
         if (!s_current.empty()) return;
-        bool none = s_target.empty() ? s_updates.empty() : !s_updates.contains(s_target);
-        if (s_manual && none && !s_checkFailed) notify("No new updates found");
         return;
     }
 
@@ -575,7 +585,6 @@ static void fillPage(CCMenu* menu, std::string const& id) {
     }
     if (id == Mod::get()->getID()) {
         addButton(menu, "list.png"_spr, [] { openModList(); });
-        addButton(menu, "log.png"_spr, [] { exportLog(); });
         addButton(menu, "add.png"_spr, [] { addFromClipboard(); });
         addButton(menu, "history.png"_spr, [] {
             auto log = Mod::get()->getSavedValue<std::string>("history");
@@ -610,7 +619,18 @@ static void refreshPage() {
     });
 }
 
+void installUpdate(std::string const& id) {
+    install(id);
+}
+
 $on_mod(Loaded) {
+    // The settings switch copies the log, then turns itself back off
+    listenForSettingChanges<bool>("copy-debug-log", [](bool on) {
+        if (!on) return;
+        exportLog();
+        queueInMainThread([] { Mod::get()->setSettingValue<bool>("copy-debug-log", false); });
+    });
+
     ModPopupUIEvent().listen([](FLAlertLayer* popup, std::string_view modID, std::optional<Mod*>) {
         std::string id(modID);
         if (!popup || !popup->m_mainLayer) return;

@@ -21,7 +21,6 @@ On the right of a mod's page. Each shows only when it can be used.
 - **Clock**: update history (this page only)
 - **Dotted list**: your mods, with status and on/off switches (this page only)
 - **Square**: cancel a download
-- **Lines**: copy a debug log (this page only)
 
 ## Good to know
 - Checks on startup, then every few minutes. <cg>Never pops up during a level</c>
