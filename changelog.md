@@ -1,5 +1,8 @@
 # Changelog
 
+## v1.9.5
+- Logo now sits beside the real title position
+
 ## v1.9.4
 - Debug log is now a real button in settings
 

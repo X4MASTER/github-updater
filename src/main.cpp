@@ -268,21 +268,29 @@ static void present() {
         }
     );
 
-    // Logos sit just left of the title
-    auto size = popup->m_mainLayer->getContentSize();
-    auto label = CCLabelBMFont::create(title.c_str(), "goldFont.fnt");
-    float x = size.width / 2 - label->getContentSize().width * .36f - 18.f;
-    int shown = 0;
+    popup->show();
+
+    // Logos sit just left of the title, using the title's real position
+    auto logoArea = popup->m_mainLayer->getContentSize();
+    float logoX = 30.f;
+    float logoY = logoArea.height - 26.f;
+    for (auto child : popup->m_mainLayer->getChildrenExt()) {
+        auto titleLabel = typeinfo_cast<CCLabelBMFont*>(child);
+        if (titleLabel && std::string(titleLabel->getString()) == title) {
+            logoX = titleLabel->boundingBox().getMinX() - 18.f;
+            logoY = titleLabel->getPositionY();
+        }
+    }
+    int logosShown = 0;
     for (auto const& id : fresh) {
-        if (!s_logos.contains(id) || shown == 2) continue;
+        if (!s_logos.contains(id) || logosShown == 2) continue;
         auto logo = CCSprite::createWithTexture(s_logos[id]);
         logo->setScale(24.f / std::max(1.f, logo->getContentSize().width));
-        logo->setPosition({ x, size.height - 26.f });
+        logo->setPosition({ logoX, logoY });
         popup->m_mainLayer->addChild(logo, 20);
-        x -= 28.f;
-        ++shown;
+        logoX -= 28.f;
+        ++logosShown;
     }
-    popup->show();
 }
 
 using Done = std::function<void(web::WebResponse&)>;
