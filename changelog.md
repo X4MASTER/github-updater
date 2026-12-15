@@ -1,5 +1,8 @@
 # Changelog
 
+## v1.9.4
+- Debug log is now a real button in settings
+
 ## v1.9.3
 - Update popups now show what changed
 

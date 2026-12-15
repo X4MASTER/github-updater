@@ -624,12 +624,6 @@ void installUpdate(std::string const& id) {
 }
 
 $on_mod(Loaded) {
-    // The settings switch copies the log, then turns itself back off
-    listenForSettingChanges<bool>("copy-debug-log", [](bool on) {
-        if (!on) return;
-        exportLog();
-        queueInMainThread([] { Mod::get()->setSettingValue<bool>("copy-debug-log", false); });
-    });
 
     ModPopupUIEvent().listen([](FLAlertLayer* popup, std::string_view modID, std::optional<Mod*>) {
         std::string id(modID);
@@ -684,3 +678,5 @@ class $modify(CCScheduler) {
         checkAll();
     }
 };
+
+void copyDebugLog() { exportLog(); }

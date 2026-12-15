@@ -6,7 +6,7 @@
     },
     "id": "x4master.github-updater",
     "name": "GitHub Updater",
-    "version": "v1.9.3",
+    "version": "v1.9.4",
     "developer": "X4MASTER",
     "description": "Keeps your mods up to date straight from GitHub releases.",
     "settings": {
@@ -83,10 +83,9 @@
             "name": "Help"
         },
         "copy-debug-log": {
-            "type": "bool",
-            "name": "Copy debug log",
-            "description": "Turn on and apply to copy the log. It switches itself off",
-            "default": false
+            "type": "custom:copy-log",
+            "name": "Debug log",
+            "description": "Copies a report to the clipboard"
         }
     },
     "tags": [
