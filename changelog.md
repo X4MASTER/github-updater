@@ -1,5 +1,8 @@
 # Changelog
 
+## v1.9.3
+- Update popups now show what changed
+
 ## v1.9.0
 - Fixed the My mods screen layout
 - Manual checks show a notification instead of a popup

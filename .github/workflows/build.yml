@@ -27,6 +27,7 @@ jobs:
     needs: build
     runs-on: ubuntu-latest
     steps:
+      - uses: actions/checkout@v4
       - uses: geode-sdk/build-geode-mod/combine@main
         id: combine
       - uses: actions/upload-artifact@v4
@@ -37,4 +38,4 @@ jobs:
         if: startsWith(github.ref, 'refs/tags/v')
         env:
           GH_TOKEN: ${{ github.token }}
-        run: gh release create "$GITHUB_REF_NAME" "${{ steps.combine.outputs.build-output }}"/*.geode -R "$GITHUB_REPOSITORY" --generate-notes
+        run: gh release create "$GITHUB_REF_NAME" "${{ steps.combine.outputs.build-output }}"/*.geode -R "$GITHUB_REPOSITORY" --notes "$(awk '/^## /{n++; next} n==1' changelog.md)"
