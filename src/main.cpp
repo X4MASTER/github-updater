@@ -407,9 +407,9 @@ static void addFromClipboard() {
             "Cancel", "Add",
             [id, repo](auto, bool yes) {
                 if (!yes) return;
-                auto list = Mod::get()->getSettingValue<std::string>("extra-mods");
+                auto list = Mod::get()->getSettingValue<std::string>("repos");
                 if (!list.empty()) list += ", ";
-                Mod::get()->setSettingValue<std::string>("extra-mods", list + id + "=" + repo);
+                Mod::get()->setSettingValue<std::string>("repos", list + "https://github.com/" + repo);
                 notify("Added " + id);
             }
         );
@@ -496,6 +496,89 @@ static void check(std::string id, std::string repo) {
 }
 
 // Every mod the updater looks after, with its repo
+static void checkAll(bool manual);
+static std::set<std::string> s_resolving;
+
+// Turns the pasted links into "owner/repo"
+static std::vector<std::string> linkedRepos() {
+    std::vector<std::string> out;
+    auto text = Mod::get()->getSettingValue<std::string>("repos");
+    std::replace(text.begin(), text.end(), ',', ' ');
+    std::stringstream words(text);
+    std::string link;
+    while (words >> link) {
+        auto at = link.find("github.com/");
+        if (at == std::string::npos) continue;
+        std::stringstream path(link.substr(at + 11));
+        std::string owner, name;
+        std::getline(path, owner, '/');
+        std::getline(path, name, '/');
+        name = name.substr(0, name.find_first_of("?#"));
+        if (name.ends_with(".git")) name.erase(name.size() - 4);
+        if (!owner.empty() && !name.empty()) out.push_back(owner + "/" + name);
+    }
+    return out;
+}
+
+static void writeLinks(std::vector<std::string> const& repos) {
+    std::string out;
+    for (auto const& repo : repos) {
+        out += (out.empty() ? "" : ", ") + ("https://github.com/" + repo);
+    }
+    Mod::get()->setSettingValue<std::string>("repos", out);
+}
+
+bool isLinked(std::string const& id) {
+    for (auto const& repo : linkedRepos()) {
+        if (Mod::get()->getSavedValue<std::string>("repo-id-" + repo) == id) return true;
+    }
+    return false;
+}
+
+void removeLinked(std::string const& id) {
+    std::vector<std::string> keep;
+    for (auto const& repo : linkedRepos()) {
+        if (Mod::get()->getSavedValue<std::string>("repo-id-" + repo) != id) keep.push_back(repo);
+    }
+    writeLinks(keep);
+}
+
+// Reads each new link's mod.json to learn the mod ID. Links that aren't Geode mods are removed
+static void resolveRepos() {
+    for (auto const& repo : linkedRepos()) {
+        if (!Mod::get()->getSavedValue<std::string>("repo-id-" + repo).empty()) continue;
+        if (!s_resolving.insert(repo).second) continue;
+
+        fetchFile(repo, "HEAD", "mod.json", [repo](web::WebResponse& res) {
+            s_resolving.erase(repo);
+            std::string id, name;
+            if (auto json = res.json(); res.ok() && json) {
+                auto data = json.unwrap();
+                id = data["id"].asString().unwrapOr("");
+                name = data["name"].asString().unwrapOr(id);
+                if (!data.contains("geode")) id.clear();
+            }
+
+            if (id.empty()) {
+                auto rest = linkedRepos();
+                std::erase(rest, repo);
+                writeLinks(rest);
+                FLAlertLayer::create(
+                    "Not a Geode mod",
+                    (repo + " has no mod.json, so it was not added.").c_str(), "OK"
+                )->show();
+                return;
+            }
+
+            Mod::get()->setSavedValue<std::string>("repo-id-" + repo, id);
+            (void)Mod::get()->saveData();
+            s_names[id] = name;
+            notify("Added " + name);
+            checkAll(false);
+        });
+    }
+}
+
 std::map<std::string, std::string> targets() {
     std::map<std::string, std::string> list;
 
@@ -504,6 +587,11 @@ std::map<std::string, std::string> targets() {
 
     if (Mod::get()->getSettingValue<bool>("level-replays")) {
         list["x4master.level-replays"] = "X4MASTER/Geode-texture-fix";
+    }
+
+    for (auto const& repo : linkedRepos()) {
+        auto id = Mod::get()->getSavedValue<std::string>("repo-id-" + repo);
+        if (!id.empty()) list[id] = repo;
     }
 
     std::stringstream extra(Mod::get()->getSettingValue<std::string>("extra-mods"));
@@ -632,6 +720,9 @@ void installUpdate(std::string const& id) {
 }
 
 $on_mod(Loaded) {
+    listenForSettingChanges<std::string>("repos", [](std::string) { resolveRepos(); });
+    resolveRepos();
+
 
     ModPopupUIEvent().listen([](FLAlertLayer* popup, std::string_view modID, std::optional<Mod*>) {
         std::string id(modID);

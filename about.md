@@ -7,7 +7,8 @@
 ## Quick start
 1. Copy a repo's **GitHub link**
 2. Open this mod's page and tap **+**
-3. That's it. You'll be asked when an update is out
+3. Or paste links under **GitHub repo links** in settings
+4. You'll be asked when an update is out
 
 ## Buttons
 On the right of a mod's page. Each shows only when it can be used.

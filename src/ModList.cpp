@@ -9,6 +9,7 @@ using namespace geode::prelude;
 
 // Removes a mod you added from the "extra-mods" setting
 static void removeExtra(std::string const& id) {
+    removeLinked(id);
     std::stringstream list(Mod::get()->getSettingValue<std::string>("extra-mods"));
     std::string entry, kept;
     while (std::getline(list, entry, ',')) {
@@ -109,7 +110,7 @@ protected:
 
             // Built-in entries have their own setting, only added mods can be removed
             auto extra = Mod::get()->getSettingValue<std::string>("extra-mods");
-            if (extra.find(id + "=") != std::string::npos) {
+            if (isLinked(id) || extra.find(id + "=") != std::string::npos) {
                 auto sprite = CCSprite::createWithSpriteFrameName("GJ_deleteBtn_001.png");
                 sprite->setScale(.55f);
                 auto remove = CCMenuItemExt::createSpriteExtra(sprite, [this, id](auto) {

@@ -6,7 +6,7 @@
     },
     "id": "x4master.github-updater",
     "name": "GitHub Updater",
-    "version": "v1.9.5",
+    "version": "v1.10.0",
     "developer": "X4MASTER",
     "description": "Keeps your mods up to date straight from GitHub releases.",
     "settings": {
@@ -20,10 +20,17 @@
             "description": "Check Level Replays for updates",
             "default": true
         },
+        "repos": {
+            "type": "string",
+            "name": "GitHub repo links",
+            "description": "Paste links to mod repos, separated by commas",
+            "default": "",
+            "match": "^(\\s*https://github\\.com/[^/\\s,]+/[^/\\s,]+[^,\\s]*\\s*,?)*$"
+        },
         "extra-mods": {
             "type": "string",
-            "name": "Other mods",
-            "description": "Optional. mod.id=user/repo, separated by commas",
+            "name": "Advanced: by mod ID",
+            "description": "mod.id=user/repo, separated by commas",
             "default": ""
         },
         "auto-update": {

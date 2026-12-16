@@ -1,5 +1,9 @@
 # Changelog
 
+## v1.10.0
+- Add mods by pasting repo links in settings
+- Links that are not Geode mods are rejected
+
 ## v1.9.5
 - Logo now sits beside the real title position
 
