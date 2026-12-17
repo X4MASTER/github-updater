@@ -10,4 +10,8 @@ void checkOne(std::string const& id);
 void installUpdate(std::string const& id);
 bool isLinked(std::string const& id);
 void removeLinked(std::string const& id);
+std::string currentDownload();
+int downloadPercent();
+void cancelCurrentDownload();
+void openDownloadPopup();
 void openModList();

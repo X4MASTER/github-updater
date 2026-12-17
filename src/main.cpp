@@ -142,8 +142,7 @@ static void downloadNext() {
 
     s_percent = 0;
     s_shown = -1;
-    s_spinner = Notification::create("Downloading " + displayName(id), NotificationIcon::Loading, 0.f);
-    s_spinner->show();
+    openDownloadPopup();
     refreshPage();
 
     auto req = request();
@@ -156,8 +155,6 @@ static void downloadNext() {
     });
 
     s_task.spawn(req.get(update.url), [id, tag = update.tag](web::WebResponse res) {
-        s_spinner->hide();
-        s_spinner = nullptr;
         s_current.clear();
         refreshPage();
 
@@ -676,9 +673,6 @@ static void fillPage(CCMenu* menu, std::string const& id) {
     if (targets().contains(id)) {
         addButton(menu, "check.png"_spr, [id] { checkOne(id); });
     }
-    if (!s_current.empty() && (id == s_current || id == Mod::get()->getID())) {
-        addButton(menu, "cancel.png"_spr, [] { cancelDownload(); });
-    }
     if (id == Mod::get()->getID()) {
         addButton(menu, "list.png"_spr, [] { openModList(); });
         addButton(menu, "add.png"_spr, [] { addFromClipboard(); });
@@ -779,3 +773,7 @@ class $modify(CCScheduler) {
 };
 
 void copyDebugLog() { exportLog(); }
+
+std::string currentDownload() { return s_current; }
+int downloadPercent() { return s_percent; }
+void cancelCurrentDownload() { cancelDownload(); }

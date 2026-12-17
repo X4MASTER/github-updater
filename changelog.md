@@ -1,5 +1,8 @@
 # Changelog
 
+## v1.10.1
+- Download popup with progress and a cancel button
+
 ## v1.10.0
 - Add mods by pasting repo links in settings
 - Links that are not Geode mods are rejected

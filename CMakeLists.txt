@@ -4,7 +4,7 @@ set(CMAKE_CXX_STANDARD_REQUIRED ON)
 
 project(GitHubUpdater VERSION 1.9.0)
 
-add_library(${PROJECT_NAME} SHARED src/main.cpp src/ModList.cpp src/LogButton.cpp)
+add_library(${PROJECT_NAME} SHARED src/main.cpp src/ModList.cpp src/LogButton.cpp src/DownloadPopup.cpp)
 
 if (NOT DEFINED ENV{GEODE_SDK})
     message(FATAL_ERROR "GEODE_SDK is not set")
