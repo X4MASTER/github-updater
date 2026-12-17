@@ -1,5 +1,8 @@
 # Changelog
 
+## v1.10.2
+- Level Replays is now a normal repo link
+
 ## v1.10.1
 - Download popup with progress and a cancel button
 

@@ -582,9 +582,6 @@ std::map<std::string, std::string> targets() {
     std::string self = SELF_REPO;
     if (!self.empty()) list[Mod::get()->getID()] = self;
 
-    if (Mod::get()->getSettingValue<bool>("level-replays")) {
-        list["x4master.level-replays"] = "X4MASTER/Geode-texture-fix";
-    }
 
     for (auto const& repo : linkedRepos()) {
         auto id = Mod::get()->getSavedValue<std::string>("repo-id-" + repo);

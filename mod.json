@@ -6,7 +6,7 @@
     },
     "id": "x4master.github-updater",
     "name": "GitHub Updater",
-    "version": "v1.10.1",
+    "version": "v1.10.2",
     "developer": "X4MASTER",
     "description": "Keeps your mods up to date straight from GitHub releases.",
     "settings": {
@@ -14,17 +14,11 @@
             "type": "title",
             "name": "Your mods"
         },
-        "level-replays": {
-            "type": "bool",
-            "name": "Level Replays",
-            "description": "Check Level Replays for updates",
-            "default": true
-        },
         "repos": {
             "type": "string",
             "name": "GitHub repo links",
             "description": "Paste links to mod repos, separated by commas",
-            "default": "",
+            "default": "https://github.com/X4MASTER/Geode-texture-fix",
             "match": "^(\\s*https://github\\.com/[^/\\s,]+/[^/\\s,]+[^,\\s]*\\s*,?)*$"
         },
         "extra-mods": {
