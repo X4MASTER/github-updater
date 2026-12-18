@@ -1,4 +1,5 @@
 #include <Geode/Geode.hpp>
+#include <Geode/Geode.hpp>
 #include <Geode/loader/SettingV3.hpp>
 #include <Geode/loader/Mod.hpp>
 #include <Geode/binding/ButtonSprite.hpp>
