@@ -1,5 +1,8 @@
 # Changelog
 
+## v1.10.5
+- Fixed the debug log Copy button
+
 ## v1.10.3
 - Nicer download popup without the extra close button
 

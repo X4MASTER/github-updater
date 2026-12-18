@@ -1,3 +1,4 @@
+#include <Geode/Geode.hpp>
 #include <Geode/loader/SettingV3.hpp>
 #include <Geode/loader/Mod.hpp>
 #include <Geode/binding/ButtonSprite.hpp>
@@ -37,9 +38,7 @@ protected:
 
         auto sprite = ButtonSprite::create("Copy", "goldFont.fnt", "GJ_button_01.png", .8f);
         sprite->setScale(.5f);
-        auto button = CCMenuItemSpriteExtra::create(
-            sprite, this, menu_selector(CopyLogNodeV3::onButton)
-        );
+        auto button = CCMenuItemExt::createSpriteExtra(sprite, [](auto) { copyDebugLog(); });
         this->getButtonMenu()->addChildAtPosition(button, Anchor::Center);
         this->getButtonMenu()->setContentWidth(60);
         this->getButtonMenu()->updateLayout();
