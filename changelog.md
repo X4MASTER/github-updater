@@ -1,5 +1,8 @@
 # Changelog
 
+## v1.10.3
+- Nicer download popup without the extra close button
+
 ## v1.10.2
 - Level Replays is now a normal repo link
 
