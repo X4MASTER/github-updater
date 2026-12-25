@@ -19,6 +19,7 @@
 #include <sstream>
 
 #include "Updater.hpp"
+#include "Store.hpp"
 
 using namespace geode::prelude;
 
@@ -27,10 +28,9 @@ struct Update { std::string url, tag, notes; };
 static std::map<std::string, Update> s_updates;
 static std::set<std::string> s_prompted, s_installed;
 static std::deque<std::string> s_queue;
-static Ref<Notification> s_spinner;
 static std::atomic<int> s_percent = 0;
 static std::string s_current;
-static int s_pending = 0, s_shown = -1;
+static int s_pending = 0;
 static bool s_manual = false, s_needRestart = false;
 static std::string s_target; // mod being checked by hand, empty means all
 static bool s_started = false;
@@ -119,8 +119,7 @@ static std::string save(std::string const& id, std::string const& tag, web::WebR
     if (!old || !file::writeBinary(backupPath(id), old.unwrap())) return "backup failed";
     if (!res.into(mod->getPackagePath())) return "could not write the file";
 
-    Mod::get()->setSavedValue<bool>("backup-" + id, true);
-    Mod::get()->setSavedValue<std::string>("from-" + id, tag);
+    store::setBackup(id, true, tag);
     return "";
 }
 
@@ -141,7 +140,6 @@ static void downloadNext() {
     auto update = s_updates[id];
 
     s_percent = 0;
-    s_shown = -1;
     openDownloadPopup();
     refreshPage();
 
@@ -164,9 +162,7 @@ static void downloadNext() {
             s_installed.insert(id);
             s_updates.erase(id);
             s_needRestart = true;
-            auto history = "- " + displayName(id) + " " + tag + "\n" +
-                Mod::get()->getSavedValue<std::string>("history");
-            Mod::get()->setSavedValue<std::string>("history", history.substr(0, 2000));
+            store::addHistory(displayName(id) + " " + tag);
         } else {
             FLAlertLayer::create(
                 "Update failed", (displayName(id) + ": " + error).c_str(), "OK"
@@ -187,8 +183,6 @@ static void cancelDownload() {
     if (s_current.empty()) return;
     refreshPage();
     s_task.cancel();
-    if (s_spinner) s_spinner->hide();
-    s_spinner = nullptr;
     s_current.clear();
     s_queue.clear();
     notify("Download cancelled");
@@ -196,9 +190,8 @@ static void cancelDownload() {
 }
 
 static void skip(std::string const& id) {
-    Mod::get()->setSavedValue<std::string>("skip-" + id, s_updates[id].tag);
+    store::setSkipped(id, s_updates[id].tag);
     s_updates.erase(id);
-    (void)Mod::get()->saveData(); // keep it even if GD is closed by force
     refreshPage();
     notify("Skipped this version");
 }
@@ -210,11 +203,9 @@ static void rollback(std::string const& id) {
         return notify("Rollback failed");
     }
     // Don't offer the version you just rolled back from
-    auto from = Mod::get()->getSavedValue<std::string>("from-" + id);
-    Mod::get()->setSavedValue<std::string>("skip-" + id, from);
-    Mod::get()->setSavedValue<bool>("backup-" + id, false);
+    store::setSkipped(id, store::backupFrom(id));
+    store::setBackup(id, false);
     s_installed.insert(id);
-    (void)Mod::get()->saveData();
     refreshPage();
     notify("Old version restored. Restart GD.");
 }
@@ -458,7 +449,7 @@ static void handle(std::string const& id, std::string const& repo, bool beta, we
         older = mod->getVersion() > version && s_manual && s_target == id;
         if (!older) return;
     }
-    if (Mod::get()->getSavedValue<std::string>("skip-" + id) == tag) return;
+    if (store::skipped(id) == tag) return;
 
     auto notes = json["body"].asString().unwrapOr("");
     for (auto& asset : json["assets"]) {
@@ -475,7 +466,7 @@ static void handle(std::string const& id, std::string const& repo, bool beta, we
 }
 
 static void check(std::string id, std::string repo) {
-    if (s_installed.contains(id) || Mod::get()->getSavedValue<bool>("off-" + id)) return;
+    if (s_installed.contains(id) || store::isOff(id)) return;
     bool installed = Loader::get()->getInstalledMod(id) != nullptr;
     bool disabled = installed && !Loader::get()->getLoadedMod(id);
     if (disabled && !Mod::get()->getSettingValue<bool>("check-disabled")) return;
@@ -527,7 +518,7 @@ static void writeLinks(std::vector<std::string> const& repos) {
 
 bool isLinked(std::string const& id) {
     for (auto const& repo : linkedRepos()) {
-        if (Mod::get()->getSavedValue<std::string>("repo-id-" + repo) == id) return true;
+        if (store::repoId(repo) == id) return true;
     }
     return false;
 }
@@ -535,7 +526,7 @@ bool isLinked(std::string const& id) {
 void removeLinked(std::string const& id) {
     std::vector<std::string> keep;
     for (auto const& repo : linkedRepos()) {
-        if (Mod::get()->getSavedValue<std::string>("repo-id-" + repo) != id) keep.push_back(repo);
+        if (store::repoId(repo) != id) keep.push_back(repo);
     }
     writeLinks(keep);
 }
@@ -543,7 +534,7 @@ void removeLinked(std::string const& id) {
 // Reads each new link's mod.json to learn the mod ID. Links that aren't Geode mods are removed
 static void resolveRepos() {
     for (auto const& repo : linkedRepos()) {
-        if (!Mod::get()->getSavedValue<std::string>("repo-id-" + repo).empty()) continue;
+        if (!store::repoId(repo).empty()) continue;
         if (!s_resolving.insert(repo).second) continue;
 
         fetchFile(repo, "HEAD", "mod.json", [repo](web::WebResponse& res) {
@@ -567,8 +558,7 @@ static void resolveRepos() {
                 return;
             }
 
-            Mod::get()->setSavedValue<std::string>("repo-id-" + repo, id);
-            (void)Mod::get()->saveData();
+            store::setRepoId(repo, id);
             s_names[id] = name;
             notify("Added " + name);
             checkAll(false);
@@ -584,7 +574,7 @@ std::map<std::string, std::string> targets() {
 
 
     for (auto const& repo : linkedRepos()) {
-        auto id = Mod::get()->getSavedValue<std::string>("repo-id-" + repo);
+        auto id = store::repoId(repo);
         if (!id.empty()) list[id] = repo;
     }
 
@@ -604,7 +594,7 @@ static bool busy() {
 
 // One place that decides what state a mod is in
 std::string statusOf(std::string const& id) {
-    if (Mod::get()->getSavedValue<bool>("off-" + id)) return "Turned off";
+    if (store::isOff(id)) return "Turned off";
     if (s_current == id) return "Downloading";
     if (s_installed.contains(id)) return "Restart needed";
     if (s_updates.contains(id)) return "Update: " + s_updates[id].tag;
@@ -674,7 +664,7 @@ static void fillPage(CCMenu* menu, std::string const& id) {
         addButton(menu, "list.png"_spr, [] { openModList(); });
         addButton(menu, "add.png"_spr, [] { addFromClipboard(); });
         addButton(menu, "history.png"_spr, [] {
-            auto log = Mod::get()->getSavedValue<std::string>("history");
+            auto log = store::history();
             if (log.empty()) log = "Nothing updated yet.";
             MDPopup::create("Update history", log, "OK")->show();
         });
@@ -683,13 +673,12 @@ static void fillPage(CCMenu* menu, std::string const& id) {
         addButton(menu, "update.png"_spr, [id] { install(id); });
         addButton(menu, "skip.png"_spr, [id] { if (s_updates.contains(id)) skip(id); });
     }
-    if (Mod::get()->getSavedValue<bool>("backup-" + id)) {
+    if (store::hasBackup(id)) {
         addButton(menu, "rollback.png"_spr, [id] { rollback(id); });
     }
-    if (!Mod::get()->getSavedValue<std::string>("skip-" + id).empty()) {
+    if (!store::skipped(id).empty()) {
         addButton(menu, "unskip.png"_spr, [id] {
-            Mod::get()->setSavedValue<std::string>("skip-" + id, "");
-            (void)Mod::get()->saveData();
+            store::setSkipped(id, "");
             checkOne(id);
         });
     }
@@ -755,11 +744,6 @@ class $modify(CCScheduler) {
     void update(float dt) {
         CCScheduler::update(dt);
         if (!s_started) return;
-
-        if (s_spinner && s_shown != s_percent) {
-            s_shown = s_percent;
-            s_spinner->setString("Downloading " + displayName(s_current) + " " + std::to_string(s_shown) + "%");
-        }
 
         s_elapsed += dt;
         auto minutes = Mod::get()->getSettingValue<int64_t>("check-interval");

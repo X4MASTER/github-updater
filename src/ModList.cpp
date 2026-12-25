@@ -4,6 +4,7 @@
 #include <Geode/ui/ScrollLayer.hpp>
 #include <sstream>
 #include "Updater.hpp"
+#include "Store.hpp"
 
 using namespace geode::prelude;
 
@@ -80,11 +81,9 @@ protected:
             menu->setPosition({ 0.f, 0.f });
             content->addChild(menu);
 
-            bool on = !Mod::get()->getSavedValue<bool>("off-" + id);
+            bool on = !store::isOff(id);
             auto toggle = CCMenuItemExt::createTogglerWithStandardSprites(.6f, [id](auto) {
-                bool off = Mod::get()->getSavedValue<bool>("off-" + id);
-                Mod::get()->setSavedValue<bool>("off-" + id, !off);
-                (void)Mod::get()->saveData();
+                store::setOff(id, !store::isOff(id));
             });
             toggle->toggle(on);
             toggle->setPosition({ 330.f, y });

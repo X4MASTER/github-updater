@@ -1,5 +1,8 @@
 # Changelog
 
+## v1.11.0
+- Code cleanup, no new features
+
 ## v1.10.5
 - Fixed the debug log Copy button
 
