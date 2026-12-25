@@ -25,8 +25,64 @@ using namespace geode::prelude;
 
 struct Update { std::string url, tag, notes; };
 
-static std::map<std::string, Update> s_updates;
-static std::set<std::string> s_prompted, s_installed;
+// Where a mod is in its update life. Only setStatus() changes it
+enum class Status { Idle, UpdateAvailable, Queued, Downloading, NeedsRestart };
+
+// Everything known about one mod, in one place
+struct ModState {
+    Status status = Status::Idle;
+    Update update;            // newest release found
+    std::string name;         // from the repo's mod.json
+    std::string changes;      // changelog entries since the installed version
+    std::string prompted;     // release the user was already asked about
+    Ref<CCTexture2D> logo;
+    bool downgrade = false;   // the release is older than the installed one
+};
+
+static std::map<std::string, ModState> s_mods;
+static void refreshPage();
+
+// Changing the status also redraws the buttons on an open mod page
+static void setStatus(std::string const& id, Status status) {
+    s_mods[id].status = status;
+    refreshPage();
+}
+
+static bool hasUpdate(std::string const& id) {
+    auto it = s_mods.find(id);
+    return it != s_mods.end() && it->second.status == Status::UpdateAvailable;
+}
+
+static bool needsRestart(std::string const& id) {
+    auto it = s_mods.find(id);
+    return it != s_mods.end() && it->second.status == Status::NeedsRestart;
+}
+
+static void setUpdate(std::string const& id, Update update, bool downgrade) {
+    s_mods[id].update = std::move(update);
+    s_mods[id].downgrade = downgrade;
+    setStatus(id, Status::UpdateAvailable);
+}
+
+static void clearUpdate(std::string const& id) {
+    if (hasUpdate(id)) setStatus(id, Status::Idle);
+}
+
+// True the first time a release is seen, so the user is only asked once
+static bool markPrompted(std::string const& id, std::string const& tag) {
+    auto& mod = s_mods[id];
+    if (mod.prompted == tag) return false;
+    mod.prompted = tag;
+    return true;
+}
+
+static std::vector<std::string> available() {
+    std::vector<std::string> ids;
+    for (auto const& [id, mod] : s_mods) {
+        if (mod.status == Status::UpdateAvailable) ids.push_back(id);
+    }
+    return ids;
+}
 static std::deque<std::string> s_queue;
 static std::atomic<int> s_percent = 0;
 static std::string s_current;
@@ -38,9 +94,7 @@ static float s_elapsed = 0.f;
 
 static Ref<Notification> s_note;
 static bool s_checkFailed = false;
-static std::map<std::string, std::string> s_names; // id -> name from the repo
 
-static std::map<std::string, Ref<CCTexture2D>> s_logos;
 
 static std::string token() { return Mod::get()->getSettingValue<std::string>("token"); }
 
@@ -56,14 +110,14 @@ static bool listed(char const* setting, std::string const& id) {
 
 // Name from the repo's mod.json, then the installed mod, then the id
 std::string displayName(std::string const& id) {
-    if (s_names.contains(id)) return s_names[id];
+    if (auto it = s_mods.find(id); it != s_mods.end() && !it->second.name.empty()) {
+        return it->second.name;
+    }
     if (auto mod = Loader::get()->getInstalledMod(id)) return std::string(mod->getName());
     return id;
 }
 
 static std::deque<std::string> s_log; // recent events for the debug export
-static std::map<std::string, std::string> s_changes;
-static std::set<std::string> s_downgrade;
 static async::TaskHolder<web::WebResponse> s_task;
 
 static Ref<CCMenu> s_pageMenu; // buttons on the open mod page
@@ -137,11 +191,11 @@ static void downloadNext() {
     s_current = s_queue.front();
     s_queue.pop_front();
     auto id = s_current;
-    auto update = s_updates[id];
+    auto update = s_mods[id].update;
 
     s_percent = 0;
     openDownloadPopup();
-    refreshPage();
+    setStatus(id, Status::Downloading);
 
     auto req = request();
     if (update.url.find("api.github.com") != std::string::npos) {
@@ -154,16 +208,15 @@ static void downloadNext() {
 
     s_task.spawn(req.get(update.url), [id, tag = update.tag](web::WebResponse res) {
         s_current.clear();
-        refreshPage();
 
         auto error = save(id, tag, res);
         logEvent(id + " " + tag + ": " + (error.empty() ? "installed" : error));
         if (error.empty()) {
-            s_installed.insert(id);
-            s_updates.erase(id);
+            setStatus(id, Status::NeedsRestart);
             s_needRestart = true;
             store::addHistory(displayName(id) + " " + tag);
         } else {
+            setStatus(id, Status::UpdateAvailable);
             FLAlertLayer::create(
                 "Update failed", (displayName(id) + ": " + error).c_str(), "OK"
             )->show();
@@ -173,16 +226,18 @@ static void downloadNext() {
 }
 
 static void install(std::string const& id) {
-    if (!s_updates.contains(id) || s_current == id) return;
-    if (std::find(s_queue.begin(), s_queue.end(), id) != s_queue.end()) return;
+    if (!hasUpdate(id)) return;
+    setStatus(id, Status::Queued);
     s_queue.push_back(id);
     downloadNext();
 }
 
 static void cancelDownload() {
     if (s_current.empty()) return;
-    refreshPage();
     s_task.cancel();
+    // The one downloading and everything waiting go back to "update available"
+    setStatus(s_current, Status::UpdateAvailable);
+    for (auto const& id : s_queue) setStatus(id, Status::UpdateAvailable);
     s_current.clear();
     s_queue.clear();
     notify("Download cancelled");
@@ -190,9 +245,8 @@ static void cancelDownload() {
 }
 
 static void skip(std::string const& id) {
-    store::setSkipped(id, s_updates[id].tag);
-    s_updates.erase(id);
-    refreshPage();
+    store::setSkipped(id, s_mods[id].update.tag);
+    clearUpdate(id);
     notify("Skipped this version");
 }
 
@@ -205,32 +259,31 @@ static void rollback(std::string const& id) {
     // Don't offer the version you just rolled back from
     store::setSkipped(id, store::backupFrom(id));
     store::setBackup(id, false);
-    s_installed.insert(id);
-    refreshPage();
+    setStatus(id, Status::NeedsRestart);
     notify("Old version restored. Restart GD.");
 }
 
 // Shows one popup for everything the last check found
 static void present() {
-    refreshPage();
     if (PlayLayer::get()) return;
 
     if (s_manual) {
-        for (auto const& [id, update] : s_updates) {
+        for (auto const& id : available()) {
             if (!s_target.empty() && id != s_target) continue;
-            s_prompted.insert(id + "|" + update.tag);
-            auto what = s_downgrade.contains(id) ? "Older version found: " : "Update found: ";
-            notify(what + displayName(id) + " " + update.tag);
+            auto const& mod = s_mods[id];
+            markPrompted(id, mod.update.tag);
+            auto what = mod.downgrade ? "Older version found: " : "Update found: ";
+            notify(what + displayName(id) + " " + mod.update.tag);
         }
-        bool none = s_target.empty() ? s_updates.empty() : !s_updates.contains(s_target);
+        bool none = s_target.empty() ? available().empty() : !hasUpdate(s_target);
         if (none && !s_checkFailed) notify("No new updates found");
         return;
     }
 
     std::vector<std::string> fresh;
-    for (auto const& [id, update] : s_updates) {
-        if (!s_prompted.insert(id + "|" + update.tag).second) continue;
-        if (listed("auto-update", id) && !s_downgrade.contains(id)) install(id);
+    for (auto const& id : available()) {
+        if (!markPrompted(id, s_mods[id].update.tag)) continue;
+        if (listed("auto-update", id) && !s_mods[id].downgrade) install(id);
         else fresh.push_back(id);
     }
 
@@ -241,10 +294,10 @@ static void present() {
 
     std::string text;
     for (auto const& id : fresh) {
-        auto const& update = s_updates[id];
+        auto const& update = s_mods[id].update;
         if (fresh.size() > 1) text += "# " + displayName(id) + "\n";
         text += "**" + update.tag + "**\n\n" + update.notes + "\n\n";
-        if (s_changes.contains(id)) text += "# Changes since yours\n" + s_changes[id] + "\n\n";
+        if (!s_mods[id].changes.empty()) text += "# Changes since yours\n" + s_mods[id].changes + "\n\n";
     }
 
     auto title = fresh.size() == 1 ? displayName(fresh[0]) : std::string("Updates available");
@@ -271,8 +324,8 @@ static void present() {
     }
     int logosShown = 0;
     for (auto const& id : fresh) {
-        if (!s_logos.contains(id) || logosShown == 2) continue;
-        auto logo = CCSprite::createWithTexture(s_logos[id]);
+        if (!s_mods[id].logo || logosShown == 2) continue;
+        auto logo = CCSprite::createWithTexture(s_mods[id].logo);
         logo->setScale(24.f / std::max(1.f, logo->getContentSize().width));
         logo->setPosition({ logoX, logoY });
         popup->m_mainLayer->addChild(logo, 20);
@@ -315,18 +368,18 @@ static void fetchInfo(std::string id, std::string repo, std::string tag) {
         if (res.ok() && json) {
             auto data = json.unwrap();
             auto name = data["name"].asString().unwrapOr("");
-            if (!name.empty()) s_names[id] = name;
+            if (!name.empty()) s_mods[id].name = name;
 
             auto problem = incompatible(data);
             if (!problem.empty()) {
                 if (s_manual) notify(displayName(id) + " " + problem);
-                s_updates.erase(id);
+                clearUpdate(id);
             } else {
                 for (auto& dep : data["dependencies"]) {
                     auto key = std::string(dep.getKey().value_or(""));
                     if (key.empty() || !dep["required"].asBool().unwrapOr(true)) continue;
-                    if (!Loader::get()->getInstalledMod(key) && s_updates.contains(id)) {
-                        s_updates[id].notes += "\n\n**Missing dependency:** " + key;
+                    if (!Loader::get()->getInstalledMod(key) && hasUpdate(id)) {
+                        s_mods[id].update.notes += "\n\n**Missing dependency:** " + key;
                     }
                 }
             }
@@ -334,9 +387,9 @@ static void fetchInfo(std::string id, std::string repo, std::string tag) {
         if (--s_pending == 0) present();
     });
 
-    s_changes.erase(id);
+    s_mods[id].changes.clear();
     auto mod = Loader::get()->getInstalledMod(id);
-    if (mod && !s_downgrade.contains(id)) {
+    if (mod && !s_mods[id].downgrade) {
         auto have = mod->getVersion().toNonVString();
         ++s_pending;
         fetchFile(repo, tag, "changelog.md", [id, have](web::WebResponse& res) {
@@ -346,7 +399,7 @@ static void fetchInfo(std::string id, std::string repo, std::string tag) {
                 if (end == std::string::npos) end = text.find("## " + have);
                 auto start = text.find("## ");
                 if (end != std::string::npos && start < end) {
-                    s_changes[id] = text.substr(start, std::min<size_t>(end - start, 4000));
+                    s_mods[id].changes = text.substr(start, std::min<size_t>(end - start, 4000));
                 }
             }
             if (--s_pending == 0) present();
@@ -360,7 +413,7 @@ static void fetchInfo(std::string id, std::string repo, std::string tag) {
             auto image = new CCImage();
             if (image->initWithImageData(const_cast<uint8_t*>(data.data()), data.size())) {
                 auto texture = new CCTexture2D();
-                if (texture->initWithImage(image)) s_logos[id] = texture;
+                if (texture->initWithImage(image)) s_mods[id].logo = texture;
                 texture->release();
             }
             image->release();
@@ -442,7 +495,7 @@ static void handle(std::string const& id, std::string const& repo, bool beta, we
     if (!latest) return log::warn("Bad tag '{}' for {}", tag, id);
     auto version = latest.unwrap();
     auto mod = Loader::get()->getInstalledMod(id);
-    s_downgrade.erase(id);
+    s_mods[id].downgrade = false;
     bool older = false;
     if (mod && !(version > mod->getVersion())) {
         // Only offer an older release when you check that mod by hand
@@ -456,17 +509,16 @@ static void handle(std::string const& id, std::string const& repo, bool beta, we
         if (asset["name"].asString().unwrapOr("") != id + ".geode") continue;
         auto url = asset[token().empty() ? "browser_download_url" : "url"].asString().unwrapOr("");
         if (older) {
-            s_downgrade.insert(id);
             notes = "**Warning: this is older than your installed version.**\n\n" + notes;
         }
-        s_updates[id] = { url, tag, notes };
+        setUpdate(id, { url, tag, notes }, older);
         fetchInfo(id, repo, tag);
         return;
     }
 }
 
 static void check(std::string id, std::string repo) {
-    if (s_installed.contains(id) || store::isOff(id)) return;
+    if (needsRestart(id) || store::isOff(id)) return;
     bool installed = Loader::get()->getInstalledMod(id) != nullptr;
     bool disabled = installed && !Loader::get()->getLoadedMod(id);
     if (disabled && !Mod::get()->getSettingValue<bool>("check-disabled")) return;
@@ -559,7 +611,7 @@ static void resolveRepos() {
             }
 
             store::setRepoId(repo, id);
-            s_names[id] = name;
+            s_mods[id].name = name;
             notify("Added " + name);
             checkAll(false);
         });
@@ -595,9 +647,15 @@ static bool busy() {
 // One place that decides what state a mod is in
 std::string statusOf(std::string const& id) {
     if (store::isOff(id)) return "Turned off";
-    if (s_current == id) return "Downloading";
-    if (s_installed.contains(id)) return "Restart needed";
-    if (s_updates.contains(id)) return "Update: " + s_updates[id].tag;
+    if (auto it = s_mods.find(id); it != s_mods.end()) {
+        switch (it->second.status) {
+            case Status::Downloading: return "Downloading";
+            case Status::Queued: return "Waiting to download";
+            case Status::NeedsRestart: return "Restart needed";
+            case Status::UpdateAvailable: return "Update: " + it->second.update.tag;
+            default: break;
+        }
+    }
     auto mod = Loader::get()->getInstalledMod(id);
     if (!mod) return "Not installed";
     return "Installed " + mod->getVersion().toVString();
@@ -608,13 +666,13 @@ static void checkAll(bool manual = false) {
     s_manual = manual;
     s_checkFailed = false;
     s_target.clear();
-    s_updates.clear();
+    for (auto const& id : available()) clearUpdate(id);
     for (auto const& [id, repo] : targets()) check(id, repo);
 }
 
 void checkOne(std::string const& id) {
     if (busy()) return;
-    if (s_installed.contains(id)) return notify("Restart GD first");
+    if (needsRestart(id)) return notify("Restart GD first");
 
     auto list = targets();
     if (!list.contains(id)) return;
@@ -622,9 +680,8 @@ void checkOne(std::string const& id) {
     s_manual = true;
     s_checkFailed = false;
     s_target = id;
-    s_updates.erase(id);
-    std::erase_if(s_prompted, [&](std::string const& key) { return key.starts_with(id + "|"); });
-    refreshPage();
+    clearUpdate(id);
+    s_mods[id].prompted.clear();
     notify("Checking " + displayName(id));
     check(id, list[id]);
 }
@@ -669,9 +726,9 @@ static void fillPage(CCMenu* menu, std::string const& id) {
             MDPopup::create("Update history", log, "OK")->show();
         });
     }
-    if (s_updates.contains(id)) {
+    if (hasUpdate(id)) {
         addButton(menu, "update.png"_spr, [id] { install(id); });
-        addButton(menu, "skip.png"_spr, [id] { if (s_updates.contains(id)) skip(id); });
+        addButton(menu, "skip.png"_spr, [id] { if (hasUpdate(id)) skip(id); });
     }
     if (store::hasBackup(id)) {
         addButton(menu, "rollback.png"_spr, [id] { rollback(id); });

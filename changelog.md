@@ -1,5 +1,8 @@
 # Changelog
 
+## v1.12.0
+- One state record per mod, with automatic page refresh
+
 ## v1.11.0
 - Code cleanup, no new features
 
